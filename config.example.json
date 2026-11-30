@@ -1,0 +1,11 @@
+{
+  "metrics": [
+    {"name":"cpu_rail_current", "path":"/sys/REPLACE_WITH_CPU_RAIL_CURRENT_UA", "kind":"gauge", "unit":"mA", "scale":0.001},
+    {"name":"pcie_l12_residency", "path":"/sys/REPLACE_WITH_L12_CUMULATIVE_TIME_US", "kind":"counter", "unit":"%", "scale":0.0001},
+    {"name":"pcie_l12_entries", "path":"/sys/REPLACE_WITH_L12_ENTRY_COUNT", "kind":"counter", "unit":"entries/s", "scale":1},
+    {"name":"cluster_deep_idle", "path":"/sys/REPLACE_WITH_CLUSTER_IDLE_TIME_US", "kind":"counter", "unit":"%", "scale":0.0001},
+    {"name":"mif_clock", "path":"/sys/REPLACE_WITH_MIF_CLOCK_HZ", "kind":"gauge", "unit":"MHz", "scale":0.000001},
+    {"name":"int_clock", "path":"/sys/REPLACE_WITH_INT_CLOCK_HZ", "kind":"gauge", "unit":"MHz", "scale":0.000001},
+    {"name":"dsu_clock", "path":"/sys/REPLACE_WITH_DSU_CLOCK_HZ", "kind":"gauge", "unit":"MHz", "scale":0.000001}
+  ]
+}

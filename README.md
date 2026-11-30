@@ -1,0 +1,148 @@
+# PCIe L1.2 Profiler
+
+[![Tests](https://github.com/craclog/pcie-l12-profiler/actions/workflows/tests.yml/badge.svg)](https://github.com/craclog/pcie-l12-profiler/actions/workflows/tests.yml)
+
+한국어 | [English](README.en.md)
+
+PCIe L1.2 **활성화/비활성화 펌웨어 이미지 사이의 CPU 소모전류 차이**를 조사하기 위한 Android 프로파일러입니다. 동일한 워크로드에서 ADB로 CPU 사용률, idle, 주파수, 인터럽트 카운터를 수집하고, 외부에서 측정한 CPU rail 전류와 함께 비교합니다.
+
+Python 3.8 이상에서 표준 라이브러리만으로 실행하며, 네트워크 없이 열 수 있는 HTML 보고서와 CSV 요약을 생성합니다. 기기의 펌웨어나 ASPM 설정을 변경하는 기능은 없습니다. 이미지 교체와 워크로드 실행은 사용자가 진행합니다.
+
+> 이 도구만으로 CPU 전류를 직접 측정하거나 차이의 원인을 확정할 수는 없습니다. CPU rail 전류는 외부 계측값을 입력하거나, 검증된 벤더별 읽기 전용 노드를 설정해야 합니다. 배터리 전체 전류를 CPU 전류로 입력하지 마세요.
+
+## 빠른 실행
+
+호스트에 Python과 Android platform-tools(`adb`)를 설치하고, USB 디버깅을 허용한 테스트 기기를 연결합니다. 일부 카운터는 허가된 userdebug/eng 기기에서 `adb root`가 필요할 수 있습니다. 도구가 root 권한을 요청하지는 않습니다.
+
+```sh
+git clone https://github.com/craclog/pcie-l12-profiler.git
+cd pcie-l12-profiler
+adb devices
+
+# L1.2 활성화 이미지로 부팅하고 동일한 워크로드를 실행한 뒤 안정화
+python3 profiler.py collect --label L12-enabled --output results/enabled.json
+
+# L1.2 비활성화 이미지로 교체하고 같은 조건에서 반복
+python3 profiler.py collect --label L12-disabled --output results/disabled.json
+
+python3 profiler.py compare \
+  --enabled results/enabled.json \
+  --disabled results/disabled.json \
+  --output results/report.html
+```
+
+`results/report.html`을 브라우저에서 열면 비교 표와 시계열 그래프를 볼 수 있습니다. 같은 위치에 `report.csv`도 생성됩니다. 모든 차이는 **비활성화 − 활성화** 방향입니다.
+
+기기 없이 결과 형태를 확인하려면 합성 데모를 실행하세요. 데모 값은 실제 측정값이 아니며 보고서에도 표시됩니다.
+
+```sh
+python3 profiler.py demo --output demo
+python3 -m unittest -v
+```
+
+## 설치 및 명령어
+
+소스에서 바로 실행하거나, 가상환경에 CLI로 설치할 수 있습니다. 런타임 Python 의존성은 없습니다. 패키지 빌드에는 setuptools를 사용합니다.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+pcie-l12-profiler --help
+```
+
+설치 후 `pcie-l12-profiler`는 `python3 profiler.py`와 동일한 인자를 받습니다.
+
+| 명령 | 용도 |
+| --- | --- |
+| `collect` | ADB를 통한 소프트웨어 카운터 수집 → JSON |
+| `compare` | 활성화/비활성화 수집 결과 비교 → HTML + CSV |
+| `pmu` | 별도 Simpleperf 측정 → 원본 텍스트 |
+| `demo` | 합성 데이터와 예제 보고서 생성 |
+
+`collect`의 기본 측정 목표는 60초, 샘플 간격은 약 1초입니다. 보고서에는 실제 기기 uptime 기준의 측정 구간을 표시합니다.
+
+- 여러 기기를 연결했다면 `--serial SERIAL`을 지정합니다.
+- `--duration 60 --interval 5`처럼 측정 시간과 간격을 조절할 수 있습니다.
+- `--duration 60 --interval 60`은 두 시점의 누적 카운터 비교에 적합합니다. 순간값 평균에는 적합하지 않습니다.
+- `--current-ma VALUE`는 해당 구간에 별도로 측정한 **CPU rail 평균 전류(mA)**입니다.
+- `collect`는 기존 출력 파일이 있으면 중단합니다. `compare`, `pmu`, `demo`는 출력 파일을 덮어쓸 수 있으므로 실행별 경로를 사용하세요.
+
+## 수집 지표
+
+| 지표 | 출처 및 해석 |
+| --- | --- |
+| 코어별/전체 CPU busy, equivalent cores | `/proc/stat` 차이. idle과 iowait를 제외한 소프트웨어 사용률 |
+| 주파수 policy별 CPU busy | policy에 속한 관측 코어의 평균. 물리 클러스터와 다를 수 있음 |
+| 코어 idle 체류율·진입률 | `cpuidle/state*/time`, `usage`. 하드웨어 실제 체류를 보장하지 않음 |
+| 주파수 체류 분포·평균 | `cpufreq/policy*/stats/time_in_state`. idle 구간도 포함 |
+| 주파수 순간값 | `scaling_cur_freq`. 실제 동작 클럭을 보장하지 않음 |
+| 문맥 전환·IRQ·softirq 발생률 | `/proc/stat`, 읽을 수 있는 경우 `/proc/interrupts` |
+| PCIe L1.2·클러스터 idle·MIF/INT/DSU·전류 | 사용자가 설정한 벤더별 숫자 노드 |
+| PMU cycles·instructions·IPC·stall | 별도의 Simpleperf 측정 결과 |
+
+누락되거나 감소한 카운터는 0으로 대체하지 않고 제외합니다. Coverage는 유효 샘플이 차지하는 구간 비율이며 신뢰도나 하드웨어 체류율이 아닙니다. 샘플은 원자적으로 읽히지 않으며, CPU hotplug나 벤더 단위 차이를 확인해야 합니다. IRQ 수행 시간, 스레드 스케줄링, active 구간만의 클럭 분석은 별도의 Perfetto 추적이 필요합니다.
+
+## 벤더 지표 설정
+
+```sh
+cp config.example.json config.local.json
+# config.local.json의 경로를 검증된 읽기 전용 숫자 노드로 수정
+python3 profiler.py collect --label L12-enabled \
+  --config config.local.json --output results/enabled.json
+```
+
+예제의 `REPLACE_WITH_...`는 실제 경로가 아닙니다. 얻을 수 없는 지표는 삭제하세요. 두 이미지 모두 **같은 설정**으로 수집해야 비교할 수 있습니다.
+
+- `gauge`: 구간 끝 샘플 × `scale`, 이후 구간 길이로 가중 평균
+- `counter`: 누적값 차이 ÷ 경과 초 × `scale`
+
+예를 들어 L1.2 누적 체류 시간이 마이크로초라면 `scale: 0.0001`로 체류율(%)을 계산합니다. ticks나 나노초 단위라면 환산값을 바꿔야 합니다. 여러 줄의 레지스터 덤프는 직접 지원하지 않습니다. root port와 endpoint의 L1.2 설정 및 실제 체류는 별도로 확인해야 합니다.
+
+## PMU 별도 측정
+
+PMU 측정 자체가 클럭과 deep idle에 영향을 줄 수 있어 소프트웨어 카운터 수집과 분리합니다. 같은 워크로드·시간·이벤트 그룹으로 각 이미지에서 반복하세요.
+
+```sh
+adb shell simpleperf list
+python3 profiler.py pmu --output results/enabled-pmu.txt
+# 비활성화 이미지에서 같은 조건으로 반복
+python3 profiler.py pmu --output results/disabled-pmu.txt
+
+python3 profiler.py compare \
+  --enabled results/enabled.json --disabled results/disabled.json \
+  --pmu-enabled results/enabled-pmu.txt --pmu-disabled results/disabled-pmu.txt \
+  --output results/report.html
+```
+
+기본 이벤트는 `cpu-cycles,instructions`입니다. Simpleperf 버전에 따라 CSV 파싱이 되지 않을 수 있으며, 이 경우에도 원본 출력은 보고서에 포함합니다. IPC는 두 카운터의 PMU coverage가 모두 99% 이상일 때만 표시합니다. 서로 다른 코어 종류의 raw event를 동일하게 해석하지 마세요.
+
+## 권장 실험 순서
+
+1. 동일 보드, 카메라 모드·FPS·해상도, 밝기, 온도, 무선 상태, governor, 측정 rail을 맞추고 L1.2 상태를 확인합니다.
+2. 프로파일러 없이 외부 전류를 먼저 측정하고, 가능하면 전압도 기록합니다. 소프트웨어 카운터와 PMU는 별도 구간에서 측정합니다. ADB 읽기 자체도 CPU 부하를 만듭니다.
+3. 이미지 순서를 번갈아 최소 5회 반복하고, 카메라 OFF 조건도 비교합니다. 현재 보고서는 두 실행을 비교하며 반복 측정에 대한 통계 검정은 제공하지 않습니다.
+4. busy·instructions는 비슷하지만 idle이 달라지면 클러스터/전원 도메인을, instructions 없이 cycles만 늘면 stall·MMIO 지연을 조사합니다. CPU 지표가 같다면 rail 공유 소비자, 전압, 실제 하드웨어 전원 상태를 확인합니다. 상관관계만으로 인과관계를 확정하지 않습니다.
+
+## 프로젝트 구성
+
+```text
+profiler.py                  수집·분석·보고서·CLI
+config.example.json          벤더 지표 설정 예제 (플레이스홀더)
+test_profiler.py             합성 데이터 기반 단위 테스트
+pyproject.toml               패키지 및 CLI 설치 설정
+README.md / README.en.md     한국어 / 영문 사용 안내
+CONTRIBUTING.md              개발 및 기여 안내
+.github/workflows/tests.yml  Python 버전별 자동 검증
+```
+
+실제 수집 데이터, 빌드 정보, IRQ 이름, 벤더 내부 경로와 기기 식별자는 공개 저장소에 올리지 마세요. `results/`, `demo/`, `config.local.json`과 생성된 JSON/HTML/CSV/텍스트는 기본적으로 Git에서 제외합니다. 커밋 전 `git diff --cached`를 확인하세요.
+
+자세한 지표 해석과 Simpleperf 옵션은 [영문 안내](README.en.md)를 참고하세요.
+
+## 참고 문서
+
+- [Linux CPUIdle](https://docs.kernel.org/admin-guide/pm/cpuidle.html)
+- [Linux CPUFreq](https://docs.kernel.org/admin-guide/pm/cpufreq.html)
+- [Linux proc filesystem](https://docs.kernel.org/filesystems/proc.html)
+- [AOSP Simpleperf command reference](https://android.googlesource.com/platform/system/extras/+/main/simpleperf/doc/executable_commands_reference.md)

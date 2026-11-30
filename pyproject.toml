@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcie-l12-profiler"
+version = "0.1.0"
+description = "Read-only Android CPU profiling for PCIe L1.2 enabled/disabled image comparisons"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["android", "adb", "pcie", "cpuidle", "profiling"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Monitoring",
+]
+
+[project.scripts]
+pcie-l12-profiler = "profiler:main"
+
+[project.urls]
+Repository = "https://github.com/craclog/pcie-l12-profiler"
+Issues = "https://github.com/craclog/pcie-l12-profiler/issues"
+
+[tool.setuptools]
+py-modules = ["profiler"]
