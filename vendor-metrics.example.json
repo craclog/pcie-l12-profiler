@@ -1,0 +1,66 @@
+{
+  "pci_devices": [
+    "0000:00:00.0",
+    "0000:01:00.0"
+  ],
+  "metrics": [
+    {
+      "name": "pcie_l12_residency",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/l12_time_us",
+      "kind": "residency",
+      "unit": "%",
+      "scale": 1e-06
+    },
+    {
+      "name": "pcie_l12_entries",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/l12_entries",
+      "kind": "counter",
+      "unit": "entries/s",
+      "scale": 1
+    },
+    {
+      "name": "pcie_l12_exits",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/l12_exits",
+      "kind": "counter",
+      "unit": "exits/s",
+      "scale": 1
+    },
+    {
+      "name": "cluster0_deep_idle",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/cluster0_idle_us",
+      "kind": "residency",
+      "unit": "%",
+      "scale": 1e-06
+    },
+    {
+      "name": "mif_freq",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/mif_hz",
+      "kind": "gauge",
+      "unit": "MHz",
+      "scale": 1e-06
+    },
+    {
+      "name": "int_freq",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/int_hz",
+      "kind": "gauge",
+      "unit": "MHz",
+      "scale": 1e-06
+    },
+    {
+      "name": "dsu_freq",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/dsu_hz",
+      "kind": "gauge",
+      "unit": "MHz",
+      "scale": 1e-06
+    },
+    {
+      "name": "pm_qos_latency",
+      "path": "/sys/REPLACE_WITH_VENDOR_NODE/qos_us",
+      "kind": "gauge",
+      "unit": "us",
+      "scale": 1
+    }
+  ],
+  "idle_state_map": {},
+  "clusters": {}
+}

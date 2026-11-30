@@ -1,26 +1,22 @@
 # Contributing
 
-Use Python 3.8 or newer. The collector and reports use only the Python standard library.
+The project uses the attached PCIe L1.2 CPU Activity Compare v0.2 implementation. Source entry point: `pcie_power.py`; report renderer: `dashboard.py`; event analysis: `trace_analysis.py`. Python 3.9+ and the standard library are sufficient for offline work.
+
+Follow [AGENTS.md](AGENTS.md). Before editing the reporter, run:
 
 ```sh
-python3 -m unittest -v
-python3 profiler.py demo --output demo
-python3 profiler.py idle-demo --output demo/idle-report.html
-python3 profiler.py trace-demo --output demo/power-report.html
+python3 -m unittest discover -s tests -v
+python3 pcie_power.py demo
 ```
 
-Open `demo/report.html` to check report changes. Tests and demo generation do not require a device or ADB. Device collection and Simpleperf behavior must be checked separately on an authorized Android test device.
+Open `demo-output/comparison.html` and check the per-core timeline, active-frequency distribution, cluster and PMU sections, and Korean metric explanations. The demo is synthetic. Actual device capture requires ADB and appropriate device permissions. Perfetto analysis additionally requires a compatible local Trace Processor executable.
 
-For idle timeline changes, open `demo/idle-report.html` and verify time-window controls, zoom, and block details. Preserve unknown boundaries and per-image state mapping; do not infer deep hardware residency from a state number. The CSV contract and Perfetto configuration are in `perfetto/`.
-
-For integrated Perfetto changes, check `demo/power-report.html`: shared cursor, core/image filters, drag zoom and selected-window totals. UI assets in `pcie_trace/assets/` must be included in the wheel and inlined into the standalone report. Keep native trace extraction in one Trace Processor invocation. Optional native-protobuf integration test:
+Optional interoperability check with the official Trace Processor:
 
 ```sh
-PCIE_TRACE_PROCESSOR=/path/to/trace_processor python3 -m unittest -v test_power_trace.TraceProcessorIntegrationTests
+PCIE_TRACE_PROCESSOR=/path/to/trace_processor python3 -m unittest discover -s tests -p test_trace_processor.py -v
 ```
 
-The fixture generator uses only synthetic data and the public Perfetto wire schema. Device permissions, event availability and hardware behavior still require testing on the intended device.
+Keep metric definitions consistent with the new implementation: non-idle is not scheduler execution, all-cores-idle is not proof of hardware power gating, and raw PMU rates are not multiplexing-corrected. Missing values remain N/A. Verify source changes with the unit tests and synthetic demo; verify actual SoC behavior separately.
 
-Keep test fixtures synthetic. Before opening a pull request, review staged files for device identifiers, build fingerprints, proprietary paths, IRQ names, and real power measurements. Keep local configurations in `config.local.json` and captures in `results/`; both are ignored by Git.
-
-For bug reports, include the command, host Python version, expected behavior, and a minimal synthetic reproduction. Remove device-specific details from logs before sharing them.
+Commit source and synthetic fixtures only. Captures, internal identifiers, proprietary paths and local configuration must remain private. Review `git diff --cached` before pushing.
