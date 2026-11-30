@@ -4,6 +4,27 @@
 
 A read-only ADB-based Android CPU workload comparison tool for PCIe L1.2 on/off experiments. Python 3.8+ standard library only. Generates a self-contained HTML report (SVG graphs, no CDN) and CSV summary. No firmware changes, ASPM writes, or vendor-specific addresses are built in.
 
+## Integrated Perfetto power-factor timelines
+
+`trace-capture` records a native Perfetto trace and pulls it from the device. `trace-report` invokes the official current Trace Processor and renders aligned multi-track timing diagrams: per-core idle, frequency, scheduled thread, IRQ/softirq, wakeups/migrations, top-thread Running/R/D states, thermal/frequency limits, devfreq, battery and ODPM rail counters where available. Optional vendor nodes add PCIe/cluster residency and CPU rail current; aligned instrument CSVs add external CPU rail current.
+
+```sh
+python3 profiler.py trace-capture --label L12-enabled --duration 60 --output results/enabled
+# Repeat after switching images and reproducing the same stabilized workload:
+python3 profiler.py trace-capture --label L12-disabled --duration 60 --output results/disabled
+python3 profiler.py trace-report --enabled results/enabled --disabled results/disabled \
+  --output results/power-report.html
+python3 profiler.py trace-demo --output demo/power-report.html
+```
+
+Prepare `adb` and the [official Trace Processor](https://perfetto.dev/docs/reference/trace-processor-cli) separately. The report requires the current `query --format csv` CLI; set `--trace-processor PATH` if it is not on PATH. No automatic executable downloads. A single trace or existing native trace files are also supported; `--disabled` is optional.
+
+The offline HTML uses shared time-window controls, drag zoom, a synchronized cursor, track/image filters and selected-window CSV export. It also saves whole-run CSV and configurable time-bin CSV (`--bin-ms`, default 100ms). Missing channels remain N/A. Known trace data loss aborts analysis. Mapped deep idle is never inferred from a state number, and battery current is never relabeled as CPU current. IRQ durations use interval unions rather than summing nested handlers.
+
+Optional `trace-capture --vendor-config config.local.json` samples verified read-only scalar nodes, aligned using device uptime and BOOTTIME clock snapshots. If clock alignment is unavailable, these tracks are omitted with a warning. External current CSVs require `trace_time_ms,current_ma` already synchronized to that recording; use `trace-report --current-enabled FILE --current-disabled FILE`. No unknown instrument offset is guessed. Polling and tracing can perturb the measured workload.
+
+`--detail` adds workqueue/timer callback tracing. `--pmu` requests sampled cycles/instructions and can affect idle; supported raw counter tracks are shown without inferred IPC. Capture writes an explicit device trace session/file while preserving CPU/PCIe power settings. Full procedures, timestamp/coverage semantics and limitations: [power-factor guide (Korean)](docs/power-timeline.md).
+
 ## Install
 
 Clone this repository and run `python3 profiler.py` directly, or install an isolated command-line tool:

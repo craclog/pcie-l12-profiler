@@ -8,9 +8,29 @@ PCIe L1.2 **활성화/비활성화 펌웨어 이미지 사이의 CPU 소모전�
 
 Python 3.8 이상에서 표준 라이브러리만으로 실행하며, 네트워크 없이 열 수 있는 HTML 보고서와 CSV 요약을 생성합니다. 기기의 펌웨어나 ASPM 설정을 변경하는 기능은 없습니다. 이미지 교체와 워크로드 실행은 사용자가 진행합니다.
 
-> 이 도구만으로 CPU 전류를 직접 측정하거나 차이의 원인을 확정할 수는 없습니다. CPU rail 전류는 외부 계측값을 입력하거나, 검증된 벤더별 읽기 전용 노드를 설정해야 합니다. 배터리 전체 전류를 CPU 전류로 입력하지 마세요.
+> CPU rail 전류는 시간 정렬된 외부 계측 CSV 또는 검증된 벤더별 읽기 전용 노드를 연결합니다. Perfetto의 배터리 전체 전류와 CPU 전류는 구분해 표시합니다. 타임라인의 상관관계만으로 원인을 확정하지는 않습니다.
 
-## 빠른 실행
+## Perfetto 통합: 전류 영향 인자 timing diagram
+
+**수집 → 원본 trace 분석 → 시간대별 비교**를 연결했습니다. 코어별 idle/주파수/실행 스레드, IRQ/softirq, wakeup/migration, 상위 스레드의 runnable 대기·블록 상태, 온도·주파수 제한, devfreq, 전력 카운터를 공통 시간축과 커서로 확인합니다. 지원하지 않는 지표는 N/A로 남습니다.
+
+호스트에 Python, `adb`, 현재 버전의 [공식 Perfetto Trace Processor](https://perfetto.dev/docs/reference/trace-processor-cli)를 준비하세요.
+
+```sh
+# 각 이미지에서 동일 워크로드를 안정화한 뒤 각각 실행
+python3 profiler.py trace-capture --label L12-enabled --duration 60 --output results/enabled
+python3 profiler.py trace-capture --label L12-disabled --duration 60 --output results/disabled
+
+python3 profiler.py trace-report --enabled results/enabled --disabled results/disabled \
+  --output results/power-report.html
+
+# 기기 없이 UI 확인 (합성 데이터)
+python3 profiler.py trace-demo --output demo/power-report.html
+```
+
+HTML은 시간 구간 입력·드래그 확대, 공통 커서, 코어/인자/이미지 필터와 선택 구간 CSV 내보내기를 지원합니다. 전체 통계 CSV와 기본 100ms 구간별 `.bins.csv`도 생성합니다. 외부 전류·PCIe/클러스터 벤더 노드 연결, deep idle 매핑, PMU 및 자세한 사용법은 **[Perfetto 전류 영향 인자 가이드](docs/power-timeline.md)**를 참고하세요.
+
+## 카운터 수집 빠른 실행
 
 호스트에 Python과 Android platform-tools(`adb`)를 설치하고, USB 디버깅을 허용한 테스트 기기를 연결합니다. 일부 카운터는 허가된 userdebug/eng 기기에서 `adb root`가 필요할 수 있습니다. 도구가 root 권한을 요청하지는 않습니다.
 
@@ -62,6 +82,9 @@ pcie-l12-profiler --help
 | `demo` | 합성 데이터와 예제 보고서 생성 |
 | `idle-report` | Perfetto idle 이벤트 CSV → 코어별 timing diagram + 합계 CSV |
 | `idle-demo` | 코어별 idle timing diagram 합성 예제 |
+| `trace-capture` | Perfetto 통합 녹화·pull, 선택적 벤더 노드 샘플링 |
+| `trace-report` | 원본 trace 자동 분석 → 공통 시간축 다중 인자 timing diagram + CSV |
+| `trace-demo` | 전류·idle·클럭·실행 스레드·IRQ 등을 함께 보여주는 합성 예제 |
 
 `collect`의 기본 측정 목표는 60초, 샘플 간격은 약 1초입니다. 보고서에는 실제 기기 uptime 기준의 측정 구간을 표시합니다.
 
@@ -142,11 +165,15 @@ python3 profiler.py compare \
 ```text
 profiler.py                  수집·분석·보고서·CLI
 idle_timeline.py             이벤트 기반 코어별 idle timing diagram
+pcie_trace/                  Perfetto 수집·분석·공통 축 보고서와 UI 자산
 config.example.json          벤더 지표 설정 예제 (플레이스홀더)
 test_profiler.py             합성 데이터 기반 단위 테스트
 test_idle_timeline.py        상태 전환·데이터 손실·경계 구간 검증
+test_power_trace.py          통합 수집·분석·전류 정렬·통계 검증
+tests/fixtures/              합성 ftrace와 native Perfetto protobuf 생성기
 perfetto/                    idle 녹화 설정·내보내기 SQL·상태 매핑 예제
 docs/idle-timeline.md         코어별 timing diagram 실측 절차
+docs/power-timeline.md        Perfetto 통합 측정·시간 정렬·다중 인자 분석
 pyproject.toml               패키지 및 CLI 설치 설정
 README.md / README.en.md     한국어 / 영문 사용 안내
 CONTRIBUTING.md              개발 및 기여 안내

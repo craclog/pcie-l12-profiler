@@ -34,3 +34,12 @@ jobs:
           pcie-l12-profiler idle-demo --output demo/idle-report.html
           test -s demo/idle-report.html
           test -s demo/idle-report.csv
+          pcie-l12-profiler trace-demo --output demo/power-report.html
+          test -s demo/power-report.html
+          test -s demo/power-report.bins.csv
+      - name: Validate native Perfetto protobuf integration
+        if: matrix.python-version == '3.11'
+        run: |
+          curl --fail --location --retry 3 https://get.perfetto.dev/trace_processor -o "${RUNNER_TEMP}/trace_processor"
+          chmod +x "${RUNNER_TEMP}/trace_processor"
+          PCIE_TRACE_PROCESSOR="${RUNNER_TEMP}/trace_processor" python -m unittest -v test_power_trace.TraceProcessorIntegrationTests

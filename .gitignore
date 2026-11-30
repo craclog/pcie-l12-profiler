@@ -18,6 +18,10 @@ config.local.json
 *.pftrace
 *.ftrace
 *.trace
+*.systrace
+!tests/fixtures/power.systrace
+*.log
 *.html
+!pcie_trace/assets/report.html
 *.csv
 *.txt

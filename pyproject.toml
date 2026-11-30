@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pcie-l12-profiler"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read-only Android CPU profiling for PCIe L1.2 enabled/disabled image comparisons"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -25,3 +25,9 @@ Issues = "https://github.com/craclog/pcie-l12-profiler/issues"
 
 [tool.setuptools]
 py-modules = ["profiler", "idle_timeline"]
+
+[tool.setuptools.packages.find]
+include = ["pcie_trace*"]
+
+[tool.setuptools.package-data]
+pcie_trace = ["assets/*.html", "assets/*.css", "assets/*.js"]
