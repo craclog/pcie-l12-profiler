@@ -93,6 +93,8 @@ The initial state and cores without events remain unknown. Report generation rej
 
 ## What is measured?
 
+The Metric comparison and PMU tables include a visible Korean **의미 / 해석** (meaning / interpretation) column describing each metric, its units and limitations. Optional `description` strings in vendor metric configuration override the default node explanation.
+
 | Metric | Source / interpretation |
 |---|---|
 | CPU busy per core, aggregate, equivalent cores | `/proc/stat` deltas; excludes idle and iowait; not a hardware active-state counter |

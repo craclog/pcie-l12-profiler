@@ -65,6 +65,8 @@ def config_load(path):
             raise ValueError('Invalid kind or scale')
         if not isinstance(m['unit'], str):
             raise ValueError('Unit must be a string')
+        if 'description' in m and not isinstance(m['description'], str):
+            raise ValueError('Description must be a string')
     return data
 
 
@@ -296,6 +298,67 @@ def fmt(v):
     return 'N/A' if v is None else f'{v:,.3g}'
 
 
+def metric_description(key, custom_metrics=()):
+    """Visible report definitions, matching the actual metric calculations."""
+    definitions = {
+        'CPU busy/aggregate (%)': '관측된 코어의 /proc/stat 시간을 합산한 CPU 사용률입니다. idle·iowait를 제외하며, 하드웨어 active 체류율과는 다릅니다.',
+        'CPU busy/equivalent cores': '코어별 CPU 사용률을 합산해 코어 수로 환산합니다. 예: 1.5는 코어 1개를 100%, 다른 1개를 50% 사용한 양에 해당합니다.',
+        'CPU observed cores': '해당 구간에서 유효한 /proc/stat 차이를 계산할 수 있었던 코어 수의 시간 가중 평균입니다. 전체 코어나 online 코어 수를 뜻하지 않습니다.',
+        'ctxt (/s)': '시스템 전체의 초당 문맥 전환 횟수입니다. 실행할 스레드가 바뀐 빈도이며, 전환에 걸린 시간은 아닙니다.',
+        'intr (/s)': '/proc/stat의 누적 IRQ 카운터 증가량을 경과 초로 나눈 값입니다. 인터럽트 발생 빈도이며 handler 수행 시간은 아닙니다.',
+        'softirq (/s)': '/proc/stat의 누적 softirq 처리 카운터 증가량을 경과 초로 나눈 값입니다. 소프트웨어 인터럽트 처리 빈도이며 수행 시간은 아닙니다.',
+    }
+    if key in definitions:
+        return definitions[key]
+    if re.fullmatch(r'CPU busy/cpu\d+ \(%\)', key):
+        return '이 코어의 /proc/stat 시간 중 idle·iowait를 제외한 비율(%)입니다. 유효 구간 길이로 가중 평균하며, 하드웨어 전원 상태를 직접 측정하지 않습니다.'
+    if re.fullmatch(r'CPU busy/policy\d+ \(%\)', key):
+        return '이 cpufreq policy에 속한 관측 코어들의 CPU 사용률 산술 평균입니다. policy가 물리 클러스터와 일치한다는 보장은 없습니다.'
+    if key.startswith('Idle entries/'):
+        return '해당 코어·idle 상태의 usage 카운터 증가량을 경과 초로 나눈 진입 횟수(/s)입니다. 머문 시간이나 체류율은 아닙니다.'
+    if key.startswith('Idle/'):
+        return '해당 코어·idle 상태의 누적 time(µs) 증가량을 경과 시간으로 나눈 체류율(%)입니다. 소프트웨어 기록이며, 상태 번호만으로 deep idle이나 하드웨어 진입 성공을 판정하지 않습니다.'
+    if key.startswith('Clock sample/'):
+        return 'scaling_cur_freq에서 구간 끝에 읽은 주파수(MHz)의 시간 가중 평균입니다. 요청·보고된 클럭이며 실제 유효 클럭이나 active 구간만의 평균은 아닙니다.'
+    if key.startswith('Clock residency mean/'):
+        return 'time_in_state의 주파수별 체류 비율로 가중한 평균 주파수(MHz)입니다. idle 시간도 포함하며 active 구간만의 평균은 아닙니다.'
+    if key.startswith('Clock residency/'):
+        return '이 policy의 time_in_state 증가량 중 표시된 주파수에 머문 비율(%)입니다. 주파수별 체류 분포이며 idle 시간도 포함합니다.'
+    if key.startswith('Custom/'):
+        for metric in custom_metrics:
+            if key != f'Custom/{metric["name"]} ({metric["unit"]})':
+                continue
+            meaning = metric.get('description') or {
+                'pcie_l12_residency': '설정된 PCIe L1.2 체류 지표입니다. root port·endpoint 및 노드 단위는 기기에서 검증해야 합니다.',
+                'pcie_l12_entries': '설정된 PCIe L1.2 진입 지표입니다. 해당 노드가 무엇을 계수하는지 기기에서 확인해야 합니다.',
+                'cluster_deep_idle': '설정된 클러스터 deep idle 지표입니다. 코어별 idle과 범위가 다를 수 있으므로 하드웨어 노드 정의를 확인해야 합니다.',
+                'mif_clock': '설정된 메모리 인터페이스(MIF) 클럭 지표입니다. 도메인 범위와 원본 단위는 벤더 정의에 따릅니다.',
+                'int_clock': '설정된 내부 인터커넥트(INT) 클럭 지표입니다. 도메인 범위와 원본 단위는 벤더 정의에 따릅니다.',
+                'dsu_clock': '설정된 DSU 도메인의 클럭 지표입니다. 실제 도메인 범위와 원본 단위는 벤더 정의에 따릅니다.',
+            }.get(metric['name'], '사용자가 설정한 벤더 숫자 노드의 지표입니다. 노드의 의미와 단위는 기기별로 확인해야 합니다.')
+            calculation = ('누적값 차이 ÷ 경과 초 × scale의 구간 평균입니다.' if metric['kind'] == 'counter'
+                           else '구간 끝 샘플 × scale을 구간 길이로 가중 평균한 값입니다.')
+            return f'{meaning} {calculation} 출력 단위: {metric["unit"]}.'
+    pmu = re.fullmatch(r'CPU \d+ / (.+)', key)
+    if pmu:
+        event = pmu[1]
+        base = re.sub(r':(?:k|u)$', '', event)
+        meaning = {
+            'cpu-cycles': 'PMU가 계수한 CPU cycle 수입니다. 같은 측정 길이·이벤트 범위에서 비교해야 합니다.',
+            'instructions': 'PMU가 계수한 완료(retired) 명령어 수입니다. 수행한 명령어 양을 나타내며 실행 시간은 아닙니다.',
+            'stalled-cycles-backend': 'backend 정체와 관련된 cycle 이벤트입니다. 정확한 정의는 CPU별로 확인해야 하며 메모리 지연으로 단정할 수 없습니다.',
+            'IPC': 'instructions ÷ cpu-cycles로 계산한 cycle당 명령어 수입니다. 두 이벤트의 PMU coverage가 모두 99% 이상일 때만 표시합니다.',
+        }.get(base, '설정된 PMU 이벤트의 계수입니다. 정확한 의미와 단위는 CPU의 이벤트 정의를 확인해야 합니다.')
+        if base != 'IPC':
+            meaning += ' 이벤트 활성화 시간 ÷ 실제 계수 시간으로 보정한 추정 계수입니다.'
+        if event.endswith(':k'):
+            meaning += ' 커널 모드만 집계합니다.'
+        elif event.endswith(':u'):
+            meaning += ' 사용자 모드만 집계합니다.'
+        return meaning
+    return '이름에 표시된 단위의 구간 지표입니다. 데이터 출처와 정의를 확인한 뒤 해석하세요.'
+
+
 def pmu_values(raw):
     """AOSP verbose CSV; reject duplicate rows and invalid counters."""
     result, duplicate = {}, set()
@@ -337,12 +400,14 @@ def compare(args):
         v,w = (x[0] if x else None),(y[0] if y else None)
         d = w-v if v is not None and w is not None else None
         pct = 100*d/abs(v) if d is not None and v != 0 else None
-        return f'<tr><th>{esc(k)}</th><td>{fmt(v)}</td><td>{fmt(w)}</td><td>{fmt(d)}</td><td>{fmt(pct)}</td><td>{fmt(x[1] if x else None)} / {fmt(y[1] if y else None)}</td></tr>'
+        description = metric_description(k, runs[0]['meta']['config']['metrics'])
+        return f'<tr><th scope="row">{esc(k)}</th><td class="metric-description" lang="ko">{esc(description)}</td><td>{fmt(v)}</td><td>{fmt(w)}</td><td>{fmt(d)}</td><td>{fmt(pct)}</td><td>{fmt(x[1] if x else None)} / {fmt(y[1] if y else None)}</td></tr>'
     ia,ib = map(irq_rates,runs)
     irqkeys = sorted(ia.keys() | ib.keys(), key=lambda k: max(ia.get(k,0),ib.get(k,0)),reverse=True)[:30]
     css = '''body{font:15px system-ui,sans-serif;margin:0;background:#f4f7fa;color:#172638}main{max-width:1250px;margin:auto;padding:28px}h1{font-size:30px;margin-bottom:6px}h2{margin-top:35px}p{line-height:1.55}.tag{color:#a13b10;font-weight:bold}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}.panel{background:white;border:1px solid #dae3ed;border-radius:10px;padding:15px;overflow:auto}svg{width:100%;height:auto;font-size:11px;fill:#536579}table{border-collapse:collapse;width:100%;background:white;font-variant-numeric:tabular-nums}th,td{padding:9px;border-bottom:1px solid #dde5ee;text-align:right}th:first-child{text-align:left}thead th{background:#e8eef5}details{margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere} .blue{color:#2563eb}.orange{color:#c2410c}'''
     def duration(r): return r['samples'][-1]['t']-r['samples'][0]['t']
-    header = '<thead><tr><th>Metric</th><th>Enable</th><th>Disable</th><th>Δ</th><th>Δ %</th><th>Coverage % E / D</th></tr></thead>'
+    css += '.metric-description{text-align:left;min-width:280px;max-width:420px;font-size:13px;line-height:1.55;color:#526478}th.metric-description{color:#172638}'
+    header = '<thead><tr><th>Metric</th><th class="metric-description">의미 / 해석</th><th>Enable</th><th>Disable</th><th>Δ</th><th>Δ %</th><th>Coverage % E / D</th></tr></thead>'
     parts = [f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PCIe L1.2 comparison</title><style>{css}</style><main><h1>PCIe L1.2 | CPU power comparison</h1>',
              '<p class="tag">SYNTHETIC DEMO — NOT DEVICE MEASUREMENTS</p>' if any(r['meta'].get('demo') for r in runs) else '',
              f'<p><b class="blue">Enable: {esc(labels[0])}</b> · <b class="orange">Disable: {esc(labels[1])}</b><br>Actual device intervals: {duration(runs[0]):.2f}s / {duration(runs[1]):.2f}s. Delta = Disable − Enable.</p>',
@@ -363,7 +428,7 @@ def compare(args):
         parts.append('<h2>PMU comparison (separate runs)</h2><p>Scaled event counts for each run; coverage = time running / time enabled. Use identical event groups and duration. IPC requires both counters at ≥99% coverage. Inspect raw warnings. PMU coverage does not mean CPU active time.</p><div class="panel"><table>'+header)
         for k in sorted(pa.keys() | pb.keys()):
             parts.append(table_row(f'CPU {k[0]} / {k[1]}',pa.get(k),pb.get(k)))
-        if not pa and not pb: parts.append('<tr><td colspan="6">N/A: unrecognized or unsupported verbose CSV. See raw output below.</td></tr>')
+        if not pa and not pb: parts.append('<tr><td colspan="7">N/A: unrecognized or unsupported verbose CSV. See raw output below.</td></tr>')
         parts.append('</table></div>')
     for label,path in [('Enable',args.pmu_enabled),('Disable',args.pmu_disabled)]:
         if path: parts.append(f'<details open><summary>{label} PMU — separate measurement, raw output</summary><pre>{esc(Path(path).read_text())}</pre></details>')
