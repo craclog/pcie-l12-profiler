@@ -4,10 +4,10 @@
 <main>
 <header><div><h1>CPU power factors</h1><p class="subtitle">PCIe L1.2 image comparison / Perfetto event timing</p></div><div id="recordings"></div></header>
 __BANNER__
-<p class="reading">Use one cursor to inspect idle, clock, scheduled work, interrupts and current at the same elapsed time. Recordings are independent; their starts are aligned for comparison, not synchronized events.</p>
+<p class="reading">Use one cursor to inspect idle, clock, scheduled work and interrupts at the same elapsed time. Recordings are independent; their starts are aligned for comparison, not synchronized events.</p>
 <section class="instrument" aria-label="Synchronized timing diagrams">
 <div class="toolbar"><label>Start ms<input id="start" type="number" min="0" step="any" value="0"></label><label>End ms<input id="end" type="number" min="0" step="any"></label><button id="apply">Apply window</button><button id="zoom-in">Zoom in</button><button id="zoom-out">Zoom out</button><button id="earlier">Earlier</button><button id="later">Later</button><button id="reset">Full recording</button></div>
-<div class="filters"><label>Tracks <select id="group"><option value="all">All factors</option><option value="cores">All CPU cores</option><option value="Power">Power / current</option><option value="Threads">Top threads</option><option value="Vendor">PCIe / vendor</option><option value="Thermal">Thermal</option><option value="Frequency / limits">Devfreq / limits</option></select></label><label>Image <select id="image"><option value="all">Both images</option></select></label><label><input id="empty" type="checkbox"> Include unavailable tracks</label><button id="export">Export window CSV</button><span id="window"></span></div>
+<div class="filters"><label>Tracks <select id="group"><option value="all">All factors</option><option value="cores">All CPU cores</option><option value="Threads">Top threads</option><option value="Vendor">PCIe / vendor</option><option value="Thermal">Thermal</option><option value="Frequency / limits">Devfreq / limits</option></select></label><label>Image <select id="image"><option value="all">Both images</option></select></label><label><input id="empty" type="checkbox"> Include unavailable tracks</label><button id="export">Export window CSV</button><span id="window"></span></div>
 <div id="error" role="status"></div>
 <div class="legend"><span class="deep">Mapped deep idle</span><span class="idle">Other idle</span><span class="running">Running / scheduled task</span><span class="runnable">Runnable wait</span><span class="blocked">Blocked / D</span><span class="irq">IRQ</span><span class="softirq">Softirq</span><span class="unknown">Hatched: unknown / outside recording</span></div>
 <div class="ruler-wrap"><canvas id="ruler" aria-label="Shared time axis"></canvas></div>
@@ -20,7 +20,6 @@ __BANNER__
 <li>Missing data stays unknown. No observation does not mean zero activity, offline, or a proven power state. Trace Processor-reported data loss aborts report generation.</li>
 <li>Deep idle is identified only by your verified per-image state map. Kernel requests do not prove hardware core/cluster power collapse. Unobserved hotplug/suspend transitions can invalidate continuous idle inference.</li>
 <li>CPU frequency is requested/reported clock, not active-only effective clock. Scheduled task intervals include IRQ execution. Thread Running/R/D states identify execution, runnable waiting and uninterruptible sleep.</li>
-<li>Battery current and battery power are whole-device values. ODPM rail energy can cover several consumers. They are never relabeled as CPU current. External CPU rail CSV timestamps must already be aligned to this trace.</li>
 <li>Native sampled counters stop at their last observation. Vendor polling has device uptime quantization and read skew; counter-derived rates are interval averages. PMU counters, when enabled, are raw sampled values with no inferred IPC.</li>
 <li>Tracing, polling, PMU and USB can change the power state being measured. Repeat and alternate image order, and compare against an external baseline. Coincident timing does not establish causation.</li>
 </ul></details>

@@ -31,7 +31,7 @@ adb shell perfetto --txt -c - \
 adb pull /data/misc/perfetto-traces/l12-disabled.perfetto-trace results/
 ```
 
-여러 기기를 연결했다면 모든 `adb` 명령에 `-s SERIAL`을 넣습니다. 출력 경로를 실행별로 바꿔 원본을 보존하세요. 이 단계는 Perfetto 녹화 세션을 시작하고 기기에 trace 파일을 기록합니다. CPU governor나 PCIe ASPM 설정을 쓰지는 않습니다. USB 연결과 tracing 자체도 idle에 영향을 주므로 외부 전류 baseline 측정과 구분하세요. 카메라 ON 등 suspend/hotplug가 없는 구간을 사용해야 합니다. `power/suspend_resume`도 기록하므로 원본 Perfetto UI에서 suspend가 없었는지 확인할 수 있습니다.
+여러 기기를 연결했다면 모든 `adb` 명령에 `-s SERIAL`을 넣습니다. 출력 경로를 실행별로 바꿔 원본을 보존하세요. 이 단계는 Perfetto 녹화 세션을 시작하고 기기에 trace 파일을 기록합니다. CPU governor나 PCIe ASPM 설정을 쓰지는 않습니다. USB 연결과 tracing 자체도 idle에 영향을 주므로 프로파일링 부하를 확인하세요. 카메라 ON 등 suspend/hotplug가 없는 구간을 사용해야 합니다. `power/suspend_resume`도 기록하므로 원본 Perfetto UI에서 suspend가 없었는지 확인할 수 있습니다.
 
 ## 2. 이벤트 CSV로 내보내기
 

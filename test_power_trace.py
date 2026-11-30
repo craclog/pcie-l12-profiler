@@ -63,32 +63,25 @@ class PowerTraceTests(unittest.TestCase):
         self.assertEqual(thermal['points'][0][1],45)
         self.assertEqual(thermal['unit'],'°C');self.assertEqual(thermal['segments'],[])
 
-    def test_rail_energy_delta_and_reset(self):
+    def test_electrical_counters_in_existing_traces_are_omitted(self):
         t=tables()
-        for ts,value in [(0,100),(2000000,300),(4000000,10),(6000000,50)]:
-            counter(t,ts,value,'power.rails.demo','power_rails',cpu='[NULL]')
-        run=a.build(t,'Enable');rail=next(i for i in run['tracks'] if i['id'].endswith('/power'))
-        self.assertEqual([s[:3] for s in rail['segments']],[[0,2,100],[4,6,20]])
-        self.assertEqual(rail['unit'],'mW')
-
-    def test_current_csv_alignment_and_gaps(self):
-        t=tables();run=a.build(t,'Enable')
-        path=self.root/'current.csv';path.write_text('trace_time_ms,current_ma\n1,80\n2,100\n8,120\n')
-        a.add_external_current(run,path,max_gap=2)
-        item=run['tracks'][-1]
-        self.assertEqual([s[:3] for s in item['segments']],[[1,2,80],[2,4,100]])
-        self.assertIsNone(report.measure(item,5,7)[0])
-        path.write_text('time_s,current_ma\n1,80\n')
-        with self.assertRaisesRegex(ValueError,'trace_time_ms'):
-            a.add_external_current(run,path)
+        counter(t,0,100,'power.rails.demo','power_rails',cpu='[NULL]',track='1')
+        counter(t,1000000,300,'power.rails.demo','power_rails',cpu='[NULL]',track='1')
+        counter(t,0,80000,'batt.current_ua','battery',cpu='[NULL]',track='2')
+        counter(t,0,4000000,'batt.voltage_uv','battery',cpu='[NULL]',track='3')
+        counter(t,0,1200000,'cpufreq','cpu_frequency',track='4')
+        run=a.build(t,'Enable')
+        self.assertFalse(any(i['group']=='Power' or 'power.rails' in i['id'] or 'batt.' in i['id'] for i in run['tracks']))
+        freq=next(i for i in run['tracks'] if i['id']=='cpu/0/frequency')
+        self.assertEqual(freq['segments'][0][2],1200)
 
     def test_vendor_uses_boot_clock_and_does_not_guess_without_it(self):
         t=tables();origin=int(t['bounds'][0]['start_ts'])
         t['clocks']=[{'clock_value':'1000000000','ts':str(origin),'clock_name':'BOOTTIME'}]
-        meta={'vendor_interval_s':.001,'vendor_config':{'metrics':[{'name':'cpu_rail','kind':'gauge','unit':'mA','scale':.001}]}}
-        samples=[{'before_ns':1000000000+n,'after_ns':1000000000+n,'values':{'cpu_rail':80000}} for n in (1000000,2000000)]
+        meta={'vendor_interval_s':.001,'vendor_config':{'metrics':[{'name':'mif_clock','kind':'gauge','unit':'MHz','scale':.000001}]}}
+        samples=[{'before_ns':1000000000+n,'after_ns':1000000000+n,'values':{'mif_clock':800000000}} for n in (1000000,2000000)]
         run=a.build(t,'Enable',metadata=meta,vendor=samples)
-        self.assertEqual(run['tracks'][-1]['segments'][0][:3],[1,2,80])
+        self.assertEqual(run['tracks'][-1]['segments'][0][:3],[1,2,800])
         t['clocks']=[];run=a.build(t,'Enable',metadata=meta,vendor=samples)
         self.assertTrue(any('BOOTTIME' in w for w in run['warnings']))
         self.assertFalse(any(i['group']=='Vendor' for i in run['tracks']))
@@ -98,7 +91,7 @@ class PowerTraceTests(unittest.TestCase):
         self.assertEqual(parsed['cpus'],[0,1,2,4]);self.assertFalse(parsed['states']['cpu0']['1']['deep'])
         text=config.make_config(1.5)
         self.assertIn('duration_ms: 1500',text);self.assertIn('irq/irq_handler_entry',text)
-        self.assertNotIn('linux.perf',text);self.assertNotIn('workqueue_execute',text)
+        self.assertNotIn('android.power',text);self.assertNotIn('linux.perf',text);self.assertNotIn('workqueue_execute',text)
         self.assertIn('linux.perf',config.make_config(pmu=True))
 
     def test_capture_failure_preserves_diagnostics(self):
@@ -145,7 +138,9 @@ class PowerTraceTests(unittest.TestCase):
         text=output.read_text();self.assertIn('Synthetic demo',text)
         data=json.loads(text.split('<script id="trace-data" type="application/json">')[1].split('</script>')[0])
         groups={i['group'] for i in data['runs'][0]['tracks']}
-        self.assertTrue({'Power','Vendor','CPU 0','Threads','Thermal','Frequency / limits'}<=groups)
+        self.assertTrue({'Vendor','CPU 0','Threads','Thermal','Frequency / limits'}<=groups)
+        self.assertNotIn('Power',groups)
+        self.assertNotIn('CPU rail',text)
         self.assertTrue(output.with_name('demo.bins.csv').is_file())
 
 

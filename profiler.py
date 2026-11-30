@@ -138,7 +138,7 @@ def collect(args):
     if out.exists():
         raise ValueError('Output exists; choose a new file')
     meta = {'label': args.label, 'duration_requested_s': args.duration, 'interval_s': args.interval,
-            'config': cfg, 'demo': False, 'current_ma': args.current_ma,
+            'config': cfg, 'demo': False,
             'build': adb(['shell', 'getprop ro.build.fingerprint'], args.serial).strip(),
             'kernel': adb(['shell', 'uname -r'], args.serial).strip()}
     samples = []
@@ -338,7 +338,6 @@ def compare(args):
         d = w-v if v is not None and w is not None else None
         pct = 100*d/abs(v) if d is not None and v != 0 else None
         return f'<tr><th>{esc(k)}</th><td>{fmt(v)}</td><td>{fmt(w)}</td><td>{fmt(d)}</td><td>{fmt(pct)}</td><td>{fmt(x[1] if x else None)} / {fmt(y[1] if y else None)}</td></tr>'
-    current = [r['meta'].get('current_ma') for r in runs]
     ia,ib = map(irq_rates,runs)
     irqkeys = sorted(ia.keys() | ib.keys(), key=lambda k: max(ia.get(k,0),ib.get(k,0)),reverse=True)[:30]
     css = '''body{font:15px system-ui,sans-serif;margin:0;background:#f4f7fa;color:#172638}main{max-width:1250px;margin:auto;padding:28px}h1{font-size:30px;margin-bottom:6px}h2{margin-top:35px}p{line-height:1.55}.tag{color:#a13b10;font-weight:bold}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}.panel{background:white;border:1px solid #dae3ed;border-radius:10px;padding:15px;overflow:auto}svg{width:100%;height:auto;font-size:11px;fill:#536579}table{border-collapse:collapse;width:100%;background:white;font-variant-numeric:tabular-nums}th,td{padding:9px;border-bottom:1px solid #dde5ee;text-align:right}th:first-child{text-align:left}thead th{background:#e8eef5}details{margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere} .blue{color:#2563eb}.orange{color:#c2410c}'''
@@ -347,9 +346,7 @@ def compare(args):
     parts = [f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PCIe L1.2 comparison</title><style>{css}</style><main><h1>PCIe L1.2 | CPU power comparison</h1>',
              '<p class="tag">SYNTHETIC DEMO — NOT DEVICE MEASUREMENTS</p>' if any(r['meta'].get('demo') for r in runs) else '',
              f'<p><b class="blue">Enable: {esc(labels[0])}</b> · <b class="orange">Disable: {esc(labels[1])}</b><br>Actual device intervals: {duration(runs[0]):.2f}s / {duration(runs[1]):.2f}s. Delta = Disable − Enable.</p>',
-             '<div class="panel"><h2>External CPU rail current (manual input)</h2>',
-             f'<p>Enable: {fmt(current[0])} mA · Disable: {fmt(current[1])} mA · Δ: {fmt(current[1]-current[0] if None not in current else None)} mA</p></div>',
-             '<p>CPU busy = /proc/stat non-idle, excluding iowait; not hardware active residency. Frequency policy residency includes idle. Instant frequency is sampled, not an active-weighted clock. Idle state indices are vendor-specific. Missing/reset counters are omitted, never replaced with zero. Coverage is observed interval time. Sampling can perturb idle. These metrics alone do not prove CPU rail current or causation.</p>',
+             '<p>CPU busy = /proc/stat non-idle, excluding iowait; not hardware active residency. Frequency policy residency includes idle. Instant frequency is sampled, not an active-weighted clock. Idle state indices are vendor-specific. Missing/reset counters are omitted, never replaced with zero. Coverage is observed interval time. Sampling can perturb idle. These metrics alone do not establish causation.</p>',
              '<h2>Metric comparison</h2><div class="panel"><table>'+header]
     parts.extend(table_row(k,sa.get(k),sb.get(k)) for k in keys)
     parts.append('</table></div><h2>Time series</h2><p class="blue">Enable (blue) <span class="orange">/ Disable (orange)</span></p><div class="grid">')
@@ -395,17 +392,17 @@ def pmu(args):
 
 def demo(args):
     root=Path(args.output); root.mkdir(parents=True,exist_ok=True)
-    for label,busy,cur in [('enable',20,80),('disable',30,95)]:
+    for label,busy in [('enable',20),('disable',30)]:
         samples=[]
         for i in range(61):
             samples.append({'t':100+i,'cpu':{'cpu0':[i*busy,0,0,i*(100-busy),0,0,0,0]},'idle':{'cpu0/state0':{'name':'WFI','time':i*100000,'usage':i*10},'cpu0/state1':{'name':'deep-demo','time':i*(90-busy)*10000,'usage':i*4}},'freq':{'policy0':{'cpus':'0','current':800000 if i%2 else 1200000,'tis':{'800000':i*(100-busy),'1200000':i*busy}}},'irq':{'10 demo-camera':i*30},'ctxt':i*100,'intr':i*30,'softirq':i*40,'custom':{}})
-        write_json(root/f'{label}.json',{'meta':{'label':label,'demo':True,'config':{'metrics':[]},'current_ma':cur},'samples':samples})
+        write_json(root/f'{label}.json',{'meta':{'label':label,'demo':True,'config':{'metrics':[]}},'samples':samples})
     compare(argparse.Namespace(enabled=root/'enable.json',disabled=root/'disable.json',output=root/'report.html',pmu_enabled=None,pmu_disabled=None))
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest='command',required=True)
-    c=sub.add_parser('collect'); c.add_argument('--label',required=True); c.add_argument('--output',required=True); c.add_argument('--duration',type=float,default=60); c.add_argument('--interval',type=float,default=1); c.add_argument('--serial'); c.add_argument('--config'); c.add_argument('--current-ma',type=float); c.set_defaults(func=collect)
+    c=sub.add_parser('collect'); c.add_argument('--label',required=True); c.add_argument('--output',required=True); c.add_argument('--duration',type=float,default=60); c.add_argument('--interval',type=float,default=1); c.add_argument('--serial'); c.add_argument('--config'); c.set_defaults(func=collect)
     c=sub.add_parser('compare'); c.add_argument('--enabled',required=True); c.add_argument('--disabled',required=True); c.add_argument('--output',default='report.html'); c.add_argument('--pmu-enabled'); c.add_argument('--pmu-disabled'); c.set_defaults(func=compare)
     c=sub.add_parser('pmu'); c.add_argument('--duration',type=int,default=60); c.add_argument('--events',default='cpu-cycles,instructions'); c.add_argument('--serial'); c.add_argument('--output',required=True); c.set_defaults(func=pmu)
     c=sub.add_parser('demo'); c.add_argument('--output',default='demo'); c.set_defaults(func=demo)
@@ -430,8 +427,6 @@ def main():
     c.add_argument('--disabled',help='Optional second capture directory or trace')
     c.add_argument('--trace-processor',help='Path to official current Perfetto Trace Processor')
     c.add_argument('--state-map-enabled'); c.add_argument('--state-map-disabled')
-    c.add_argument('--current-enabled'); c.add_argument('--current-disabled')
-    c.add_argument('--current-max-gap-ms',type=float,default=1000)
     c.add_argument('--top-threads',type=int,default=8); c.add_argument('--bin-ms',type=float,default=100)
     c.add_argument('--analysis-timeout',type=float,default=300)
     c.add_argument('--output',default='results/power-report.html'); c.set_defaults(func=trace_report.report)
@@ -441,7 +436,6 @@ def main():
     try:
         for key in ('duration','interval'):
             if hasattr(args,key) and (not math.isfinite(getattr(args,key)) or getattr(args,key)<=0): raise ValueError(f'{key} must be positive and finite')
-        if getattr(args,'current_ma',None) is not None and not math.isfinite(args.current_ma): raise ValueError('Current must be finite')
         args.func(args)
     except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as e:
         p.exit(1,f'Error: {e}\n')

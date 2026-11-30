@@ -6,7 +6,7 @@ import math
 import bisect
 from pathlib import Path
 
-from .analysis import add_external_current, load_capture
+from .analysis import load_capture
 
 
 def union_ms(intervals):
@@ -78,9 +78,7 @@ def status(run):
         ('Thread states / runnable wait',lambda t:t['group']=='Threads'),
         ('Thermal',lambda t:t['group']=='Thermal'),
         ('Devfreq / frequency limits',lambda t:t['group']=='Frequency / limits' or ('limit' in t['id'])),
-        ('Battery / rail energy',lambda t:t['group']=='Power' and t['id']!='external/current'),
-        ('External CPU rail current',lambda t:t['id']=='external/current'),
-        ('Vendor PCIe / cluster / current',lambda t:t['group']=='Vendor'),
+        ('Vendor PCIe / cluster',lambda t:t['group']=='Vendor'),
         ('PMU samples',lambda t:t['group']=='PMU (sampled)'),
     ]
     return [(title,sum(bool(t['segments'] or t['points']) for t in run['tracks'] if predicate(t))) for title,predicate in specs]
@@ -129,28 +127,23 @@ def write_report(runs, output, bin_ms=100, synthetic=False):
 
 
 def report(args):
-    if not args.disabled and (args.current_disabled or args.state_map_disabled):
-        raise ValueError('Disabled current/state mapping requires --disabled')
+    if not args.disabled and args.state_map_disabled:
+        raise ValueError('Disabled state mapping requires --disabled')
     if not math.isfinite(args.analysis_timeout) or args.analysis_timeout <= 0:
         raise ValueError('analysis-timeout must be positive and finite')
-    inputs = [p for p in [args.enabled,args.disabled,args.state_map_enabled,args.state_map_disabled,
-                          args.current_enabled,args.current_disabled] if p]
+    inputs = [p for p in [args.enabled,args.disabled,args.state_map_enabled,args.state_map_disabled] if p]
     output = Path(args.output).resolve()
     targets = [output,output.with_suffix('.csv'),output.with_name(output.stem+'.bins.csv')]
     if any(Path(p).resolve() in targets for p in inputs):
         raise ValueError('Report output would overwrite an input')
     if not 1 <= args.top_threads <= 64:
         raise ValueError('top-threads must be between 1 and 64')
-    if not math.isfinite(args.current_max_gap_ms) or args.current_max_gap_ms <= 0:
-        raise ValueError('current-max-gap-ms must be positive and finite')
     runs=[]
-    for label,path,mapping,current in [('Enable',args.enabled,args.state_map_enabled,args.current_enabled),
-                                       ('Disable',args.disabled,args.state_map_disabled,args.current_disabled)]:
+    for label,path,mapping in [('Enable',args.enabled,args.state_map_enabled),
+                               ('Disable',args.disabled,args.state_map_disabled)]:
         if not path:
             continue
         print('Analyzing '+label+' trace…',flush=True)
         run=load_capture(path,label,args.trace_processor,mapping,args.analysis_timeout,args.top_threads)
-        if current:
-            add_external_current(run,current,args.current_max_gap_ms)
         runs.append(run)
     write_report(runs,args.output,args.bin_ms)

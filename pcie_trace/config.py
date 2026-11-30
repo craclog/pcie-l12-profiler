@@ -26,10 +26,6 @@ def make_config(duration=60, detail=False, pmu=False):
               'cpufreq_period_ms: 250', 'devfreq_period_ms: 250',
               'stat_period_ms: 1000', 'stat_counters: STAT_CPU_TIMES',
               'stat_counters: STAT_IRQ_COUNTS', 'stat_counters: STAT_SOFTIRQ_COUNTS',
-              '} } }',
-              'data_sources { config { name: "android.power" android_power_config {',
-              'battery_poll_ms: 1000', 'battery_counters: BATTERY_COUNTER_CURRENT',
-              'battery_counters: BATTERY_COUNTER_VOLTAGE', 'collect_power_rails: true',
               '} } }']
     if pmu:
         lines += ['data_sources { config { name: "linux.perf" perf_event_config {',

@@ -2,6 +2,8 @@
 
 `trace-capture`는 Perfetto 녹화와 pull을 수행하고, `trace-report`는 원본 trace를 공식 Trace Processor로 분석해 **동일 시간축의 timing diagram**을 만듭니다. 수동 SQL/CSV 변환은 필요하지 않습니다. 기존 `collect`, `compare`, `idle-report`도 유지됩니다.
 
+전류·전압·배터리·rail 측정과 외부 전류 CSV 입력은 제공하지 않습니다. CPU 동작 인자와 시간 구간별 변화만 분석합니다.
+
 ## 바로 실행
 
 호스트에 Python 3.8+, Android platform-tools(`adb`), 현재 버전의 [공식 Perfetto Trace Processor](https://perfetto.dev/docs/reference/trace-processor-cli)를 준비하세요. Android 기기는 USB 디버깅과 Perfetto/ftrace 권한이 필요합니다. 자동 root, governor 변경, ASPM register 쓰기는 하지 않습니다.
@@ -45,10 +47,7 @@ python3 profiler.py trace-demo --output demo/power-report.html
 | IRQ·softirq | entry/exit 쌍의 handler 구간 | 중첩 handler는 구간 합집합으로 계산해 이중 합산 방지 |
 | 온도·주파수 제한 | thermal 이벤트, CPU frequency limits | 이벤트/드라이버가 지원하는 경우. 온도 기본 trace 값은 m°C→°C |
 | MIF/INT/DSU 등 클럭 | devfreq 250ms polling, clock_set_rate | 기기에 노출된 노드/이벤트만 가능. 정확한 도메인 이름은 벤더 정의 |
-| 배터리 전류·전압 | `android.power`, 1초 polling | **기기 전체 값**. CPU 전류로 바꾸어 부르지 않음 |
-| ODPM rail energy / 평균 전력 | `android.power`, IPowerStats HAL | 지원 rail의 누적 µJ와 ΔµJ/Δms=mW. rail에 여러 소비자가 있을 수 있음 |
-| PCIe L1.2·클러스터·CPU rail | 선택적 벤더 scalar polling | 검증된 읽기 전용 노드가 필요. counter는 구간 평균 rate |
-| 외부 CPU rail 전류 | 시간 정렬된 계측 CSV | trace와 이미 동기화된 timestamp가 필요 |
+| PCIe L1.2·클러스터 | 선택적 벤더 scalar polling | 검증된 읽기 전용 노드가 필요. counter는 구간 평균 rate |
 | PMU cycles/instructions | 선택적 `--pmu` | raw sampled counter가 제공될 때 표시. IPC/실행당 에너지 자동 추론 없음 |
 
 지원하지 않거나 관측하지 못한 항목은 N/A입니다. 전체 커버리지 표에서 지표군별 실제 데이터가 있는지 확인하세요. 이벤트 부재를 CPU offline이나 실제 활동 0의 증거로 사용하지 않습니다.
@@ -56,8 +55,8 @@ python3 profiler.py trace-demo --output demo/power-report.html
 ## 보고서 조작과 출력
 
 - 공통 Start/End(ms)로 모든 트랙을 함께 확대·축소합니다. 드래그로 특정 구간을 확대할 수도 있습니다.
-- 커서를 움직이면 같은 시각의 idle, 클럭, 실행 스레드와 전류를 함께 읽습니다.
-- Tracks 필터로 특정 코어, 전류, 상위 스레드, 온도, 벤더 지표만 볼 수 있습니다.
+- 커서를 움직이면 같은 시각의 idle, 클럭, 실행 스레드와 인터럽트를 함께 읽습니다.
+- Tracks 필터로 특정 코어, 상위 스레드, 온도, 벤더 지표만 볼 수 있습니다.
 - Enable/Disable은 **별도 실험을 각 trace 시작=0으로 맞춘 것**입니다. 두 이미지 사이에 이벤트 수준 동기화를 주장하지 않습니다.
 - `Selected window`는 해당 시간 창의 통계를 다시 계산합니다. `Export window CSV`는 현재 보이는 트랙의 선택 구간 통계를 저장합니다.
 
@@ -69,9 +68,9 @@ python3 profiler.py trace-demo --output demo/power-report.html
 | `power-report.csv` | 전체 구간 통계 |
 | `power-report.bins.csv` | 기본 100ms 구간별 통계. `--bin-ms 10` 등으로 변경 가능 |
 
-Busy는 **관측된 scheduler 구간** 대비 비-idle task 비율이며, 관측 범위는 coverage에 따로 표시합니다. Deep은 선택 구간 전체 대비 검증된 상태 체류율입니다. Thread 통계는 runnable wait ms입니다. IRQ/workqueue/timer는 기록된 구간 길이이며 coverage를 측정 완전성처럼 표시하지 않습니다. 주파수/전류 평균은 유효 구간 길이로 가중합니다. CPU/IRQ/스레드의 겹치는 시간을 서로 더하지 마세요.
+Busy는 **관측된 scheduler 구간** 대비 비-idle task 비율이며, 관측 범위는 coverage에 따로 표시합니다. Deep은 선택 구간 전체 대비 검증된 상태 체류율입니다. Thread 통계는 runnable wait ms입니다. IRQ/workqueue/timer는 기록된 구간 길이이며 coverage를 측정 완전성처럼 표시하지 않습니다. 주파수/숫자 지표 평균은 유효 구간 길이로 가중합니다. CPU/IRQ/스레드의 겹치는 시간을 서로 더하지 마세요.
 
-숫자 gauge의 마지막 샘플 이후는 채우지 않습니다. native sampled counter의 중간 간격도 최대 2초까지만 hold합니다. CPU idle/주파수의 이벤트 상태는 다음 전환 또는 trace 경계까지 유지해 표시하되, 마지막 상태의 실제 exit 시각은 알 수 없습니다. 큰 구간의 rail 전력은 endpoint energy 차이의 **구간 평균**이며 순간 전력 파형이 아닙니다.
+숫자 gauge의 마지막 샘플 이후는 채우지 않습니다. native sampled counter의 중간 간격도 최대 2초까지만 hold합니다. CPU idle/주파수의 이벤트 상태는 다음 전환 또는 trace 경계까지 유지해 표시하되, 마지막 상태의 실제 exit 시각은 알 수 없습니다.
 
 ## Deep idle 매핑
 
@@ -86,9 +85,9 @@ python3 profiler.py trace-report --enabled results/enabled --disabled results/di
 
 state0/state1 번호만으로 deep idle을 판단하지 않습니다. 매핑이 없는 코어의 deep 합계는 N/A입니다. 클러스터/DSU/전원 도메인의 실제 power collapse는 벤더 하드웨어 카운터로 확인해야 합니다.
 
-## PCIe L1.2 / CPU rail / 클러스터 지표 연결
+## PCIe L1.2 / 클러스터 지표 연결
 
-기존 `config.example.json`을 복사하고, 실제 기기의 검증된 숫자 노드만 남기세요. 예제 `REPLACE_WITH_...` 경로는 실제 경로가 아닙니다. 예를 들어 CPU rail current와 PCIe 누적 체류 카운터, 클러스터 deep idle, MIF/INT/DSU 클럭을 함께 읽을 수 있습니다.
+기존 `config.example.json`을 복사하고, 실제 기기의 검증된 숫자 노드만 남기세요. 예제 `REPLACE_WITH_...` 경로는 실제 경로가 아닙니다. 예를 들어 PCIe 누적 체류 카운터, 클러스터 deep idle, MIF/INT/DSU 클럭을 함께 읽을 수 있습니다.
 
 ```sh
 cp config.example.json config.local.json
@@ -100,27 +99,6 @@ python3 profiler.py trace-capture --label L12-enabled --output results/enabled \
 같은 설정으로 비활성화 이미지에서도 반복합니다. `gauge`는 샘플×scale, `counter`는 Δcounter/Δ초×scale입니다. 누적 µs를 체류율(%)로 바꾸려면 scale=0.0001입니다. reset/감소·누락은 구간을 제외합니다.
 
 벤더 샘플은 각 읽기 전후의 `/proc/uptime`을 저장하고 trace의 **BOOTTIME clock snapshot**으로 정렬합니다. snapshot이 없으면 해당 트랙은 생략하며 경고합니다. 호스트 수신 시간을 대신 끼워 맞추지 않습니다. `/proc/uptime`의 약 10ms 양자화와 읽기 순서·ADB 지연이 있으므로 이 트랙은 이벤트 수준의 정밀 timing이 아닙니다. gauge는 다음 샘플까지 최대 2 polling interval만 hold하며, counter는 해당 구간의 평균 rate입니다. polling은 추가 CPU 부하를 만듭니다.
-
-## 외부 CPU rail 전류 연결
-
-계측기의 시간축을 trace에 맞춘 CSV를 준비합니다. 장비의 trigger/동기화 수단으로 offset·drift를 확인한 후, **해당 trace 시작 기준** `trace_time_ms`로 변환하세요. 도구가 알 수 없는 시간 offset을 추측하지 않습니다.
-
-```csv
-trace_time_ms,current_ma
-0,80.1
-10,82.4
-20,81.8
-```
-
-```sh
-python3 profiler.py trace-report --enabled results/enabled --disabled results/disabled \
-  --current-enabled results/enabled-current.csv \
-  --current-disabled results/disabled-current.csv \
-  --current-max-gap-ms 100 \
-  --output results/power-report.html
-```
-
-`--current-max-gap-ms`보다 긴 간격은 초과 부분을 Unknown으로 표시합니다. 마지막 전류 샘플 이후도 Unknown입니다. 기본값은 1000ms입니다. CSV에는 CPU rail 실측 전류를 넣으세요. 배터리 전체 전류를 넣고 CPU 전류라고 해석하면 안 됩니다.
 
 ## 상세 기록 / PMU
 
@@ -135,8 +113,8 @@ python3 profiler.py trace-report --enabled results/enabled --disabled results/di
 - Trace Processor가 `data_loss`를 보고하면 보고서 생성을 중단합니다. 이벤트 부하를 줄이거나 `pcie_trace/config.py`의 버퍼 설정을 조정한 뒤 재측정하세요. loss=0도 모든 하드웨어 전환 관측의 보장은 아닙니다.
 - 읽을 수 있으면 available_events와 요청 이벤트 목록을 저장합니다. 권한 때문에 목록을 읽지 못한 경우 지원 여부는 unknown입니다.
 - suspend_resume 이벤트를 가로지르는 idle 구간은 제외합니다. untracked CPU hotplug는 자동으로 복원할 수 없습니다. 카메라 ON 같은 안정 구간을 사용하고 원본 trace도 보존하세요.
-- USB, tracing, vendor polling, PMU 자체가 측정 대상에 영향을 줍니다. 동일 조건에서 외부 전류 baseline을 먼저 얻고, 이미지 순서를 번갈아 반복하세요. 시간적으로 함께 움직인다는 이유만으로 인과관계를 확정하지 않습니다.
-- 수집물에는 프로세스/스레드 이름, IRQ 이름, 벤더 경로와 전류가 포함될 수 있습니다. 공개 저장소에는 소스·플레이스홀더·합성 fixture만 올리세요.
+- USB, tracing, vendor polling, PMU 자체가 측정 대상에 영향을 줍니다. 동일 조건에서 프로파일링 부하를 확인하고, 이미지 순서를 번갈아 반복하세요. 시간적으로 함께 움직인다는 이유만으로 인과관계를 확정하지 않습니다.
+- 수집물에는 프로세스/스레드 이름, IRQ 이름, 벤더 경로와 측정값가 포함될 수 있습니다. 공개 저장소에는 소스·플레이스홀더·합성 fixture만 올리세요.
 
 검증 명령:
 
@@ -147,4 +125,4 @@ PCIE_TRACE_PROCESSOR=/path/to/trace_processor python3 -m unittest -v test_power_
 
 기기 없이 동작하는 단위 테스트와 synthetic native Perfetto protobuf 통합 테스트를 제공합니다. 실제 기기의 권한·이벤트 지원·하드웨어 전원 상태는 해당 기기에서 검증해야 합니다.
 
-참고: [Perfetto CPU scheduling](https://perfetto.dev/docs/data-sources/cpu-scheduling), [CPU frequency/idle](https://perfetto.dev/docs/data-sources/cpu-freq), [Power sources](https://perfetto.dev/docs/data-sources/battery-counters), [Perfetto PMU](https://perfetto.dev/docs/getting-started/cpu-profiling), [Trace Processor CLI](https://perfetto.dev/docs/reference/trace-processor-cli).
+참고: [Perfetto CPU scheduling](https://perfetto.dev/docs/data-sources/cpu-scheduling), [CPU frequency/idle](https://perfetto.dev/docs/data-sources/cpu-freq), [Perfetto PMU](https://perfetto.dev/docs/getting-started/cpu-profiling), [Trace Processor CLI](https://perfetto.dev/docs/reference/trace-processor-cli).

@@ -28,6 +28,8 @@ class ProfilerTests(unittest.TestCase):
             self.assertEqual(p.summary(p.metrics(b))['CPU busy/cpu0 (%)'][0],30)
             self.assertIn('SYNTHETIC DEMO',(root/'report.html').read_text())
             self.assertTrue((root/'report.csv').exists())
+            self.assertNotIn('current_ma',a['meta'])
+            self.assertNotIn('External CPU rail',(root/'report.html').read_text())
     def test_custom_missing_and_reset(self):
         cfg={'metrics':[{'name':'test','kind':'counter','unit':'%','scale':.0001}]}
         def pt(t,v): return {'t':t,'cpu':{},'idle':{},'freq':{},'irq':{},'custom':{'test':v}}

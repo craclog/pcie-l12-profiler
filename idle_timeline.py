@@ -176,7 +176,7 @@ PAGE = r'''<!doctype html>
 </style>
 <main><div class="eyebrow">PCIE L1.2 / EVENT TRACE</div><h1>CPU idle timing diagram</h1>__BANNER__
 <p>Each CPU has two lanes: L1.2 Enable and Disable. Blocks follow recorded <code>power/cpu_idle</code> transitions, with time relative to each trace start. The two recordings are independent experiments, aligned at elapsed time zero.</p>
-<p>State numbers are driver-specific. A state is marked <b>Deep</b> only when your per-image state map explicitly identifies it. Kernel idle requests do not prove hardware core, cluster or rail power state.</p>
+<p>State numbers are driver-specific. A state is marked <b>Deep</b> only when your per-image state map explicitly identifies it. Kernel idle requests do not prove hardware core or cluster power state.</p>
 <div class="panel"><div class="controls">
 <label>Start (ms)<input id="start" type="number" min="0" step="any" value="0"></label>
 <label>End (ms)<input id="end" type="number" min="0" step="any"></label>
@@ -191,7 +191,7 @@ PAGE = r'''<!doctype html>
 <li>Not idle means the kernel emitted an idle exit; it does not identify a running thread. State 0 is an idle entry; exit values -1 and 4294967295 mean not idle.</li>
 <li>Intervals extend from one recorded transition to the next. This assumes a complete, continuous event stream and no untracked CPU hotplug or suspend discontinuity. Trace Processor loss counters must be zero; zero is not proof that every hardware transition was observed.</li>
 <li>At a wide zoom, events narrower than one screen pixel cannot be resolved. Zoom in for timing; block width at that scale is not a residency measurement. Totals use timestamps, not pixels.</li>
-<li>Tracing and USB activity can change idle behavior. Measure external current in a separate baseline pass. Use vendor hardware residency counters to confirm physical deep idle.</li>
+<li>Tracing and USB activity can change idle behavior. Use vendor hardware residency counters to confirm physical deep idle.</li>
 </ul></details></main>
 <script id="trace-data" type="application/json">__DATA__</script>
 <script>

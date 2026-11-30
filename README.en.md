@@ -4,9 +4,11 @@
 
 A read-only ADB-based Android CPU workload comparison tool for PCIe L1.2 on/off experiments. Python 3.8+ standard library only. Generates a self-contained HTML report (SVG graphs, no CDN) and CSV summary. No firmware changes, ASPM writes, or vendor-specific addresses are built in.
 
+Current, battery and power-rail measurements and inputs are not part of this tool.
+
 ## Integrated Perfetto power-factor timelines
 
-`trace-capture` records a native Perfetto trace and pulls it from the device. `trace-report` invokes the official current Trace Processor and renders aligned multi-track timing diagrams: per-core idle, frequency, scheduled thread, IRQ/softirq, wakeups/migrations, top-thread Running/R/D states, thermal/frequency limits, devfreq, battery and ODPM rail counters where available. Optional vendor nodes add PCIe/cluster residency and CPU rail current; aligned instrument CSVs add external CPU rail current.
+`trace-capture` records a native Perfetto trace and pulls it from the device. `trace-report` invokes the official current Trace Processor and renders aligned multi-track timing diagrams: per-core idle, frequency, scheduled thread, IRQ/softirq, wakeups/migrations, top-thread Running/R/D states, thermal/frequency limits, and devfreq where available. Optional vendor nodes add PCIe/cluster residency and domain clocks.
 
 ```sh
 python3 profiler.py trace-capture --label L12-enabled --duration 60 --output results/enabled
@@ -19,9 +21,9 @@ python3 profiler.py trace-demo --output demo/power-report.html
 
 Prepare `adb` and the [official Trace Processor](https://perfetto.dev/docs/reference/trace-processor-cli) separately. The report requires the current `query --format csv` CLI; set `--trace-processor PATH` if it is not on PATH. No automatic executable downloads. A single trace or existing native trace files are also supported; `--disabled` is optional.
 
-The offline HTML uses shared time-window controls, drag zoom, a synchronized cursor, track/image filters and selected-window CSV export. It also saves whole-run CSV and configurable time-bin CSV (`--bin-ms`, default 100ms). Missing channels remain N/A. Known trace data loss aborts analysis. Mapped deep idle is never inferred from a state number, and battery current is never relabeled as CPU current. IRQ durations use interval unions rather than summing nested handlers.
+The offline HTML uses shared time-window controls, drag zoom, a synchronized cursor, track/image filters and selected-window CSV export. It also saves whole-run CSV and configurable time-bin CSV (`--bin-ms`, default 100ms). Missing channels remain N/A. Known trace data loss aborts analysis. Mapped deep idle is never inferred from a state number. IRQ durations use interval unions rather than summing nested handlers.
 
-Optional `trace-capture --vendor-config config.local.json` samples verified read-only scalar nodes, aligned using device uptime and BOOTTIME clock snapshots. If clock alignment is unavailable, these tracks are omitted with a warning. External current CSVs require `trace_time_ms,current_ma` already synchronized to that recording; use `trace-report --current-enabled FILE --current-disabled FILE`. No unknown instrument offset is guessed. Polling and tracing can perturb the measured workload.
+Optional `trace-capture --vendor-config config.local.json` samples verified read-only scalar nodes, aligned using device uptime and BOOTTIME clock snapshots. If clock alignment is unavailable, these tracks are omitted with a warning. Polling and tracing can perturb the measured workload.
 
 `--detail` adds workqueue/timer callback tracing. `--pmu` requests sampled cycles/instructions and can affect idle; supported raw counter tracks are shown without inferred IPC. Capture writes an explicit device trace session/file while preserving CPU/PCIe power settings. Full procedures, timestamp/coverage semantics and limitations: [power-factor guide (Korean)](docs/power-timeline.md).
 
@@ -53,7 +55,7 @@ python3 profiler.py collect --label L12-disabled --output results/disabled.json
 python3 profiler.py compare --enabled results/enabled.json --disabled results/disabled.json --output results/report.html
 ```
 
-Open `results/report.html` in any modern browser. Each collection targets 60 s (actual device uptime interval is recorded), with samples approximately every 1 s, including both endpoints. Use `--serial SERIAL` if multiple devices are attached, `--interval 5` for lower polling frequency, or `--duration 60 --interval 60` for a two-snapshot baseline. The latter is useful for cumulative counters, not instantaneous gauges. Keep output files separate between runs. `--current-ma` accepts an independently measured mean CPU rail current for the corresponding window; do not enter whole-device battery current as CPU current.
+Open `results/report.html` in any modern browser. Each collection targets 60 s (actual device uptime interval is recorded), with samples approximately every 1 s, including both endpoints. Use `--serial SERIAL` if multiple devices are attached, `--interval 5` for lower polling frequency, or `--duration 60 --interval 60` for a two-snapshot baseline. The latter is useful for cumulative counters, not instantaneous gauges. Keep output files separate between runs.
 
 ```sh
 python3 profiler.py demo --output demo
@@ -99,7 +101,7 @@ The initial state and cores without events remain unknown. Report generation rej
 | Clock residency distribution and mean | `cpufreq/policy*/stats/time_in_state` deltas; includes idle, not active-weighted |
 | Clock samples | `scaling_cur_freq`, requested/reported kHz; not an actual-clock guarantee |
 | Context switches / IRQ / softirq rates | `/proc/stat`; named IRQ deltas via `/proc/interrupts` when readable |
-| PCIe L1.2, HW cluster idle, MIF/INT/DSU, rail current | Optional configured vendor scalar nodes |
+| PCIe L1.2, HW cluster idle, MIF/INT/DSU | Optional configured vendor scalar nodes |
 | PMU cycles / instructions / IPC / stall events | Separate 60 s Simpleperf run; coverage displayed when verbose CSV is recognized |
 
 All counter deltas use device uptime. Negative deltas and missing fields are omitted. Percentages over 100 can occur from read skew or wrong vendor units; investigate rather than clamp. Coverage indicates the fraction of interval duration with available samples, not confidence or hardware counter residency. CPU offline/hotplug, different IRQ identifiers, and policy mappings must be checked. Sampling is not atomic. No IRQ duration, thread scheduling trace, or active-only clock is inferred. Use Perfetto for those. `time_in_state` may not be enabled in vendor kernels.
@@ -125,12 +127,12 @@ Default group is `cpu-cycles,instructions`; optionally use `--events cpu-cycles:
 
 ## Measurement protocol
 
-1. Verify same board, camera mode, sensor/FPS/resolution, brightness, temperature, radio conditions, governor, and rail identity. Verify actual L1.2 state.
-2. Measure externally without profiling first; record voltage as well as current when possible. Run the 60 s software counter pass separately, then PMU pass. Avoid logging in the measured window. ADB/sysfs reads themselves create CPU work.
+1. Verify same board, camera mode, sensor/FPS/resolution, brightness, temperature, radio conditions, and governor. Verify actual L1.2 state.
+2. Establish a baseline to check profiling overhead. Run the 60 s software counter pass separately, then PMU pass. Avoid logging in the measured window. ADB/sysfs reads themselves create CPU work.
 3. Repeat at least five times, alternate image order where practical, and repeat with camera OFF. Keep same measurement interval and config. Compare run-to-run variance externally; this version compares two runs at a time, not a statistical test.
-4. If CPU busy/cycles/instructions are similar but deep idle changes, inspect hardware cluster/power domain residency. If cycles increase without instructions, inspect stalls and MMIO latency. If all CPU metrics match, verify rail consumers, voltage and actual hardware power states. Correlation is not proof.
+4. If CPU busy/cycles/instructions are similar but deep idle changes, inspect hardware cluster/power domain residency. If cycles increase without instructions, inspect stalls and MMIO latency. If all CPU metrics match, inspect other workloads and actual hardware power states. Correlation is not proof.
 
-Public repository safety: commit only generic source, placeholder config and synthetic tests. Never commit captures (build fingerprints, IRQ names, proprietary paths), real rail results, or device identifiers. Review `git status` before pushing.
+Public repository safety: commit only generic source, placeholder config and synthetic tests. Never commit captures (build fingerprints, IRQ names, proprietary paths), real measurement results, or device identifiers. Review `git status` before pushing.
 
 ## Linux references
 - [CPUIdle](https://docs.kernel.org/admin-guide/pm/cpuidle.html)

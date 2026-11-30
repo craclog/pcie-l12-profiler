@@ -8,12 +8,6 @@ def demo(output):
     for label,busy_ms,deep_at,frequency in [('Enable',8,12,1200),('Disable',14,23,1800)]:
         run={'label':label,'duration_ms':2000,'trace_start_ns':0,'synthetic':True,
              'deep_mapped':[0,1,2,3],'cpus':[0,1,2,3],'warnings':[], 'metadata':{},'tracks':[]}
-        current=track('external/current','External CPU rail current','Power','series','mA','Synthetic CPU rail current, aligned to synthetic events.')
-        for i in range(100):
-            a=i*20;value=(92 if label=='Enable' else 118)+(16 if 600<=a<1100 else 0)+(i%5)*1.3
-            current['segments'].append([a,a+20,value,'SYNTHETIC CPU rail sample'])
-            current['points'].append([a,value,'SYNTHETIC sample'])
-        run['tracks'].append(current)
         for cpu in range(4):
             group='CPU %d'%cpu
             items=[track('cpu/%d/idle'%cpu,'Idle state',group),

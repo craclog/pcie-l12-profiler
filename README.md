@@ -4,15 +4,15 @@
 
 한국어 | [English](README.en.md)
 
-PCIe L1.2 **활성화/비활성화 펌웨어 이미지 사이의 CPU 소모전류 차이**를 조사하기 위한 Android 프로파일러입니다. 동일한 워크로드에서 ADB로 CPU 사용률, idle, 주파수, 인터럽트 카운터를 수집하고, 외부에서 측정한 CPU rail 전류와 함께 비교합니다.
+PCIe L1.2 **활성화/비활성화 펌웨어 이미지 사이의 CPU 소모전류 차이**를 조사하기 위한 Android 프로파일러입니다. 동일한 워크로드에서 ADB와 Perfetto로 CPU 사용률, idle, 주파수, 스케줄링, 인터럽트 등 소모전류에 영향을 줄 수 있는 동작을 비교합니다.
 
 Python 3.8 이상에서 표준 라이브러리만으로 실행하며, 네트워크 없이 열 수 있는 HTML 보고서와 CSV 요약을 생성합니다. 기기의 펌웨어나 ASPM 설정을 변경하는 기능은 없습니다. 이미지 교체와 워크로드 실행은 사용자가 진행합니다.
 
-> CPU rail 전류는 시간 정렬된 외부 계측 CSV 또는 검증된 벤더별 읽기 전용 노드를 연결합니다. Perfetto의 배터리 전체 전류와 CPU 전류는 구분해 표시합니다. 타임라인의 상관관계만으로 원인을 확정하지는 않습니다.
+> 이 프로젝트는 CPU 동작 인자를 분석합니다. 전류나 rail 정보는 수집·입력·표시하지 않습니다. 타임라인의 상관관계만으로 원인을 확정하지는 않습니다.
 
 ## Perfetto 통합: 전류 영향 인자 timing diagram
 
-**수집 → 원본 trace 분석 → 시간대별 비교**를 연결했습니다. 코어별 idle/주파수/실행 스레드, IRQ/softirq, wakeup/migration, 상위 스레드의 runnable 대기·블록 상태, 온도·주파수 제한, devfreq, 전력 카운터를 공통 시간축과 커서로 확인합니다. 지원하지 않는 지표는 N/A로 남습니다.
+**수집 → 원본 trace 분석 → 시간대별 비교**를 연결했습니다. 코어별 idle/주파수/실행 스레드, IRQ/softirq, wakeup/migration, 상위 스레드의 runnable 대기·블록 상태, 온도·주파수 제한, devfreq를 공통 시간축과 커서로 확인합니다. 지원하지 않는 지표는 N/A로 남습니다.
 
 호스트에 Python, `adb`, 현재 버전의 [공식 Perfetto Trace Processor](https://perfetto.dev/docs/reference/trace-processor-cli)를 준비하세요.
 
@@ -28,7 +28,7 @@ python3 profiler.py trace-report --enabled results/enabled --disabled results/di
 python3 profiler.py trace-demo --output demo/power-report.html
 ```
 
-HTML은 시간 구간 입력·드래그 확대, 공통 커서, 코어/인자/이미지 필터와 선택 구간 CSV 내보내기를 지원합니다. 전체 통계 CSV와 기본 100ms 구간별 `.bins.csv`도 생성합니다. 외부 전류·PCIe/클러스터 벤더 노드 연결, deep idle 매핑, PMU 및 자세한 사용법은 **[Perfetto 전류 영향 인자 가이드](docs/power-timeline.md)**를 참고하세요.
+HTML은 시간 구간 입력·드래그 확대, 공통 커서, 코어/인자/이미지 필터와 선택 구간 CSV 내보내기를 지원합니다. 전체 통계 CSV와 기본 100ms 구간별 `.bins.csv`도 생성합니다. PCIe/클러스터 벤더 노드 연결, deep idle 매핑, PMU 및 자세한 사용법은 **[Perfetto 전류 영향 인자 가이드](docs/power-timeline.md)**를 참고하세요.
 
 ## 카운터 수집 빠른 실행
 
@@ -84,14 +84,13 @@ pcie-l12-profiler --help
 | `idle-demo` | 코어별 idle timing diagram 합성 예제 |
 | `trace-capture` | Perfetto 통합 녹화·pull, 선택적 벤더 노드 샘플링 |
 | `trace-report` | 원본 trace 자동 분석 → 공통 시간축 다중 인자 timing diagram + CSV |
-| `trace-demo` | 전류·idle·클럭·실행 스레드·IRQ 등을 함께 보여주는 합성 예제 |
+| `trace-demo` | idle·클럭·실행 스레드·IRQ 등을 함께 보여주는 합성 예제 |
 
 `collect`의 기본 측정 목표는 60초, 샘플 간격은 약 1초입니다. 보고서에는 실제 기기 uptime 기준의 측정 구간을 표시합니다.
 
 - 여러 기기를 연결했다면 `--serial SERIAL`을 지정합니다.
 - `--duration 60 --interval 5`처럼 측정 시간과 간격을 조절할 수 있습니다.
 - `--duration 60 --interval 60`은 두 시점의 누적 카운터 비교에 적합합니다. 순간값 평균에는 적합하지 않습니다.
-- `--current-ma VALUE`는 해당 구간에 별도로 측정한 **CPU rail 평균 전류(mA)**입니다.
 - `collect`는 기존 출력 파일이 있으면 중단합니다. `compare`, `pmu`, `demo`는 출력 파일을 덮어쓸 수 있으므로 실행별 경로를 사용하세요.
 
 ## 수집 지표
@@ -104,7 +103,7 @@ pcie-l12-profiler --help
 | 주파수 체류 분포·평균 | `cpufreq/policy*/stats/time_in_state`. idle 구간도 포함 |
 | 주파수 순간값 | `scaling_cur_freq`. 실제 동작 클럭을 보장하지 않음 |
 | 문맥 전환·IRQ·softirq 발생률 | `/proc/stat`, 읽을 수 있는 경우 `/proc/interrupts` |
-| PCIe L1.2·클러스터 idle·MIF/INT/DSU·전류 | 사용자가 설정한 벤더별 숫자 노드 |
+| PCIe L1.2·클러스터 idle·MIF/INT/DSU | 사용자가 설정한 벤더별 숫자 노드 |
 | PMU cycles·instructions·IPC·stall | 별도의 Simpleperf 측정 결과 |
 
 누락되거나 감소한 카운터는 0으로 대체하지 않고 제외합니다. Coverage는 유효 샘플이 차지하는 구간 비율이며 신뢰도나 하드웨어 체류율이 아닙니다. 샘플은 원자적으로 읽히지 않으며, CPU hotplug나 벤더 단위 차이를 확인해야 합니다. IRQ 수행 시간, 스레드 스케줄링, active 구간만의 클럭 분석은 별도의 Perfetto 추적이 필요합니다.
@@ -155,10 +154,10 @@ python3 profiler.py compare \
 
 ## 권장 실험 순서
 
-1. 동일 보드, 카메라 모드·FPS·해상도, 밝기, 온도, 무선 상태, governor, 측정 rail을 맞추고 L1.2 상태를 확인합니다.
-2. 프로파일러 없이 외부 전류를 먼저 측정하고, 가능하면 전압도 기록합니다. 소프트웨어 카운터와 PMU는 별도 구간에서 측정합니다. ADB 읽기 자체도 CPU 부하를 만듭니다.
+1. 동일 보드, 카메라 모드·FPS·해상도, 밝기, 온도, 무선 상태, governor를 맞추고 L1.2 상태를 확인합니다.
+2. 프로파일러의 영향을 확인할 baseline을 확보하고, 소프트웨어 카운터와 PMU는 별도 구간에서 측정합니다. ADB 읽기 자체도 CPU 부하를 만듭니다.
 3. 이미지 순서를 번갈아 최소 5회 반복하고, 카메라 OFF 조건도 비교합니다. 현재 보고서는 두 실행을 비교하며 반복 측정에 대한 통계 검정은 제공하지 않습니다.
-4. busy·instructions는 비슷하지만 idle이 달라지면 클러스터/전원 도메인을, instructions 없이 cycles만 늘면 stall·MMIO 지연을 조사합니다. CPU 지표가 같다면 rail 공유 소비자, 전압, 실제 하드웨어 전원 상태를 확인합니다. 상관관계만으로 인과관계를 확정하지 않습니다.
+4. busy·instructions는 비슷하지만 idle이 달라지면 클러스터/전원 도메인을, instructions 없이 cycles만 늘면 stall·MMIO 지연을 조사합니다. CPU 지표가 같다면 다른 워크로드와 실제 하드웨어 전원 상태를 확인합니다. 상관관계만으로 인과관계를 확정하지 않습니다.
 
 ## 프로젝트 구성
 
@@ -169,7 +168,7 @@ pcie_trace/                  Perfetto 수집·분석·공통 축 보고서와 UI
 config.example.json          벤더 지표 설정 예제 (플레이스홀더)
 test_profiler.py             합성 데이터 기반 단위 테스트
 test_idle_timeline.py        상태 전환·데이터 손실·경계 구간 검증
-test_power_trace.py          통합 수집·분석·전류 정렬·통계 검증
+test_power_trace.py          통합 수집·분석·벤더 지표 정렬·통계 검증
 tests/fixtures/              합성 ftrace와 native Perfetto protobuf 생성기
 perfetto/                    idle 녹화 설정·내보내기 SQL·상태 매핑 예제
 docs/idle-timeline.md         코어별 timing diagram 실측 절차

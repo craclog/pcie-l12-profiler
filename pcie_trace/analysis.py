@@ -90,28 +90,6 @@ def counter_segments(points, duration, max_gap=None, extend=False):
     return result
 
 
-def add_external_current(run, path, max_gap=1000):
-    item = track('external/current', 'External CPU rail current', 'Power', 'series', 'mA',
-                 'Independent instrument. trace_time_ms must already be synchronized to this trace; no clock offset is guessed.')
-    points, previous = [], None
-    with Path(path).open(encoding='utf-8-sig', newline='') as stream:
-        reader = csv.DictReader(stream)
-        if not {'trace_time_ms', 'current_ma'}.issubset(reader.fieldnames or []):
-            raise ValueError('Current CSV needs trace_time_ms,current_ma columns already aligned to the trace')
-        for row in reader:
-            ts, value = number(row['trace_time_ms']), number(row['current_ma'])
-            if previous is not None and ts <= previous:
-                raise ValueError('Current CSV timestamps must strictly increase')
-            previous = ts
-            if 0 <= ts <= run['duration_ms']:
-                points.append((ts, value, 'External CPU rail measurement; sample at %.6f ms' % ts))
-    if not points:
-        raise ValueError('No external current samples inside trace bounds; check trace_time_ms alignment')
-    item['points'] = [[t, value, detail] for t, value, detail in points]
-    item['segments'] = counter_segments(points, run['duration_ms'], max_gap=max_gap)
-    run['tracks'].append(item)
-
-
 def add_vendor(run, tables, metadata, samples):
     if not samples:
         return
@@ -199,6 +177,10 @@ def build(tables, label, mapping=None, metadata=None, vendor=None, top_threads=8
     for rows in counters.values():
         row = rows[0]
         name, typ = null(row['name']) or 'Unnamed counter', null(row['type']) or ''
+        # Existing traces can contain electrical counters from older captures.
+        # They are outside this profiler's supported factor set.
+        if typ == 'power_rails' or 'battery' in typ or 'energy_estimation' in typ or name.startswith(('power.rails.', 'batt.')):
+            continue
         cpu = integer(row['cpu'])
         points = []
         if name == 'cpuidle' and cpu is not None:
@@ -220,18 +202,7 @@ def build(tables, label, mapping=None, metadata=None, vendor=None, top_threads=8
         else:
             key = 'counter/%s/%s/%s' % (typ, name, cpu)
             group = 'Counters'
-            if typ == 'power_rails' or name.startswith('power.rails.'):
-                group, unit = 'Power', 'µJ'
-            elif 'battery' in typ or name.startswith('batt.'):
-                group = 'Power'
-                if name.endswith('current_ua') or name.endswith('current.avg_ua'):
-                    factor, unit = .001, 'mA (battery)'
-                elif name.endswith('voltage_uv'):
-                    factor, unit = .001, 'mV (battery)'
-                elif name.endswith('power_mw'):
-                    unit = 'mW (battery)'
-                name = 'Battery / ' + name
-            elif 'thermal' in typ or 'thermal' in name.lower() or 'temperature' in name.lower():
+            if 'thermal' in typ or 'thermal' in name.lower() or 'temperature' in name.lower():
                 group = 'Thermal'
                 if typ == 'thermal_temperature':
                     factor,unit = .001,'°C'
@@ -244,7 +215,7 @@ def build(tables, label, mapping=None, metadata=None, vendor=None, top_threads=8
                 if 'freq' in typ:
                     factor, unit = .001, 'MHz'
             item = get(key, name, group, 'series', unit,
-                       'Trace counter; native unit retained unless an explicit source unit is known. Battery values are whole-device, not CPU rail current.')
+                       'Trace counter; native unit retained unless an explicit source unit is known.')
         for r in rows:
             t = (integer(r['ts'])-start)/1e6
             if 0 <= t <= run['duration_ms']:
@@ -255,12 +226,6 @@ def build(tables, label, mapping=None, metadata=None, vendor=None, top_threads=8
         item['segments'].extend(counter_segments(points, run['duration_ms'],
                                                 max_gap=None if persistent else 2000,extend=persistent))
         item['points'].extend([[t,v,d] for t,v,d in points])
-        if typ == 'power_rails' or name.startswith('power.rails.'):
-            power = get(item['id'] + '/power', name + ' / interval power', 'Power', 'series', 'mW',
-                        'ODPM cumulative energy delta (µJ) / interval (ms). Rail identity may include multiple consumers. No conversion to CPU current is inferred.')
-            for a,b in zip(points, points[1:]):
-                if b[0] > a[0] and b[1] >= a[1]:
-                    power['segments'].append([a[0],b[0],(b[1]-a[1])/(b[0]-a[0]),'Interval average power from native rail energy'])
     thread_time = defaultdict(float)
     thread_info = {}
     for row in tables['sched']:
