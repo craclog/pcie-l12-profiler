@@ -409,6 +409,14 @@ def main():
     c=sub.add_parser('compare'); c.add_argument('--enabled',required=True); c.add_argument('--disabled',required=True); c.add_argument('--output',default='report.html'); c.add_argument('--pmu-enabled'); c.add_argument('--pmu-disabled'); c.set_defaults(func=compare)
     c=sub.add_parser('pmu'); c.add_argument('--duration',type=int,default=60); c.add_argument('--events',default='cpu-cycles,instructions'); c.add_argument('--serial'); c.add_argument('--output',required=True); c.set_defaults(func=pmu)
     c=sub.add_parser('demo'); c.add_argument('--output',default='demo'); c.set_defaults(func=demo)
+    import idle_timeline
+    c=sub.add_parser('idle-report', help='Per-core timing diagram from Perfetto idle-event CSVs')
+    c.add_argument('--enabled',required=True); c.add_argument('--disabled',required=True)
+    c.add_argument('--state-map-enabled'); c.add_argument('--state-map-disabled')
+    c.add_argument('--cpus', help='All expected CPU numbers, e.g. 0,1,2,3; absent events remain unknown')
+    c.add_argument('--output',default='results/idle-report.html'); c.set_defaults(func=idle_timeline.report)
+    c=sub.add_parser('idle-demo', help='Synthetic per-core idle timing diagram (no device required)')
+    c.add_argument('--output',default='demo/idle-report.html'); c.set_defaults(func=lambda args: idle_timeline.demo(args.output))
     args=p.parse_args()
     try:
         for key in ('duration','interval'):

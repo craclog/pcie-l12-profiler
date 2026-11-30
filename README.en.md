@@ -41,6 +41,33 @@ python3 -m unittest -v
 
 Demo values are synthetic, explicitly marked. No device is needed for the demo or unit tests.
 
+## Per-core idle timing diagram
+
+The optional `idle-report` command renders **event-driven CPU idle transitions**, with paired Enable/Disable lanes per core, time-window controls, zoom, interval details, and full-recording totals in HTML/CSV. It imports Perfetto counter CSV exports; the one-second cumulative snapshots from `collect` cannot reconstruct transition times.
+
+```sh
+python3 profiler.py idle-demo --output demo/idle-report.html
+python3 profiler.py idle-report --enabled results/enabled-idle.csv \
+  --disabled results/disabled-idle.csv --cpus 0,1,2,3 \
+  --output results/idle-report.html
+```
+
+The demo is synthetic. Record each image separately using [perfetto/idle.pbtxt](perfetto/idle.pbtxt), then export events using [perfetto/idle-events.sql](perfetto/idle-events.sql) with the official Trace Processor CLI:
+
+```sh
+adb shell perfetto --txt -c - \
+  -o /data/misc/perfetto-traces/l12-enabled.perfetto-trace < perfetto/idle.pbtxt
+adb pull /data/misc/perfetto-traces/l12-enabled.perfetto-trace results/
+trace_processor query --format csv -f perfetto/idle-events.sql \
+  results/l12-enabled.perfetto-trace > results/enabled-idle.csv
+```
+
+Repeat for the disabled image with separate paths. Perfetto recording writes a trace file on the device and can perturb idle. Its host Trace Processor is an optional external tool, separate from this package's standard-library runtime.
+
+State 0 is an idle state; 4294967295/-1 is an exit to not-idle. States are **not automatically classified as deep**. Copy [the state-map example](perfetto/idle-states.example.json), verify names and deep states independently for each core/image, and pass `--state-map-enabled` / `--state-map-disabled`. Without a verified deep mapping, deep totals remain N/A.
+
+The initial state and cores without events remain unknown. Report generation rejects known trace data loss. The last state extends to the trace boundary, with no inferred exit time beyond it. Use a workload without untracked CPU hotplug or suspend discontinuities; loss counters alone do not prove completeness. These are kernel idle transitions, not proof of physical core/cluster power state. See the [detailed recording guide (Korean)](docs/idle-timeline.md) and [Perfetto idle event documentation](https://perfetto.dev/docs/data-sources/cpu-freq).
+
 ## What is measured?
 
 | Metric | Source / interpretation |

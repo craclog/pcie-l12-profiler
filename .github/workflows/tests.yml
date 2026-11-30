@@ -31,3 +31,6 @@ jobs:
           pcie-l12-profiler demo --output demo
           test -s demo/report.html
           test -s demo/report.csv
+          pcie-l12-profiler idle-demo --output demo/idle-report.html
+          test -s demo/idle-report.html
+          test -s demo/idle-report.csv

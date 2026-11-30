@@ -37,6 +37,7 @@ python3 profiler.py compare \
 
 ```sh
 python3 profiler.py demo --output demo
+python3 profiler.py idle-demo --output demo/idle-report.html
 python3 -m unittest -v
 ```
 
@@ -59,6 +60,8 @@ pcie-l12-profiler --help
 | `compare` | 활성화/비활성화 수집 결과 비교 → HTML + CSV |
 | `pmu` | 별도 Simpleperf 측정 → 원본 텍스트 |
 | `demo` | 합성 데이터와 예제 보고서 생성 |
+| `idle-report` | Perfetto idle 이벤트 CSV → 코어별 timing diagram + 합계 CSV |
+| `idle-demo` | 코어별 idle timing diagram 합성 예제 |
 
 `collect`의 기본 측정 목표는 60초, 샘플 간격은 약 1초입니다. 보고서에는 실제 기기 uptime 기준의 측정 구간을 표시합니다.
 
@@ -82,6 +85,16 @@ pcie-l12-profiler --help
 | PMU cycles·instructions·IPC·stall | 별도의 Simpleperf 측정 결과 |
 
 누락되거나 감소한 카운터는 0으로 대체하지 않고 제외합니다. Coverage는 유효 샘플이 차지하는 구간 비율이며 신뢰도나 하드웨어 체류율이 아닙니다. 샘플은 원자적으로 읽히지 않으며, CPU hotplug나 벤더 단위 차이를 확인해야 합니다. IRQ 수행 시간, 스레드 스케줄링, active 구간만의 클럭 분석은 별도의 Perfetto 추적이 필요합니다.
+
+## 코어별 idle timing diagram
+
+정확한 상태 전환 타임라인은 별도의 **Perfetto `power/cpu_idle` 이벤트**로 생성합니다. 각 코어에 Enable/Disable 두 줄을 표시하고 시간 구간 확대, 상태·진입 시각·체류 시간 조회를 지원합니다. 기존 1초 간격 `collect` 데이터에서 상태 전환을 추정하지 않습니다.
+
+```sh
+python3 profiler.py idle-demo --output demo/idle-report.html
+```
+
+`demo/idle-report.html`은 4코어 합성 예제입니다. 실제 측정은 [기록 → CSV 변환 → 상태 매핑 → 보고서 생성 안내](docs/idle-timeline.md)를 따르세요. deep idle 표시는 이미지/코어별로 검증한 상태에만 적용하며, 커널 idle 이벤트만으로 실제 하드웨어 power collapse를 확정할 수는 없습니다.
 
 ## 벤더 지표 설정
 
@@ -128,8 +141,12 @@ python3 profiler.py compare \
 
 ```text
 profiler.py                  수집·분석·보고서·CLI
+idle_timeline.py             이벤트 기반 코어별 idle timing diagram
 config.example.json          벤더 지표 설정 예제 (플레이스홀더)
 test_profiler.py             합성 데이터 기반 단위 테스트
+test_idle_timeline.py        상태 전환·데이터 손실·경계 구간 검증
+perfetto/                    idle 녹화 설정·내보내기 SQL·상태 매핑 예제
+docs/idle-timeline.md         코어별 timing diagram 실측 절차
 pyproject.toml               패키지 및 CLI 설치 설정
 README.md / README.en.md     한국어 / 영문 사용 안내
 CONTRIBUTING.md              개발 및 기여 안내

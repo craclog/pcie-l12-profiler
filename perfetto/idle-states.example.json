@@ -1,0 +1,6 @@
+{
+  "cpu0": {
+    "0": {"name": "REPLACE_WITH_VERIFIED_STATE0_NAME", "deep": false},
+    "1": {"name": "REPLACE_WITH_VERIFIED_STATE1_NAME", "deep": false}
+  }
+}

@@ -13,6 +13,11 @@ demo/
 config.local.json
 *.json
 !config.example.json
+!perfetto/idle-states.example.json
+*.perfetto-trace
+*.pftrace
+*.ftrace
+*.trace
 *.html
 *.csv
 *.txt
